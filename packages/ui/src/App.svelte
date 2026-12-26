@@ -12,6 +12,7 @@
   import { LibraryController } from './library/controller.svelte'
   import LibraryScreen from './library/LibraryScreen.svelte'
   import NewPanelDialog, { type NewPanelChoice } from './library/NewPanelDialog.svelte'
+  import { startSample } from './library/sample'
   import type { DockSection } from './shell/dock'
   import { PriceBookController } from './quote/priceBook.svelte'
   import AppShell from './shell/AppShell.svelte'
@@ -59,6 +60,17 @@
    */
   // svelte-ignore state_referenced_locally
   let screen = $state<'library' | 'editor'>(host.launchScreen ? 'library' : 'editor')
+  let startWithPhoto = $state(false)
+  function showNewPanel(photo = false) {
+    startWithPhoto = photo
+    newPanelOpen = true
+  }
+  async function trySample() {
+    if (!(await startSample(controller))) return
+    entrySection = 'draw'
+    photoRequested = false
+    screen = 'editor'
+  }
   let newPanelOpen = $state(false)
   /** Set when a panel was started "from a photo" — the shell runs F-051's import once (FR-12). */
   let photoRequested = $state(false)
@@ -83,7 +95,7 @@
       case 'n':
         // FR-3: Cmd-N opens the new-panel dialog from anywhere, library screen included.
         event.preventDefault()
-        newPanelOpen = true
+        showNewPanel()
         break
       case 'z':
         event.preventDefault()
@@ -111,7 +123,7 @@
 
   onMount(() => {
     // The native File ▸ New and Cmd-N both ask for a name, size and technique now (FR-3).
-    controller.onNewPanel = () => (newPanelOpen = true)
+    controller.onNewPanel = () => showNewPanel()
     // A saved document belongs in the library, with a preview keyed to its new mtime (FR-2/FR-6) and
     // its derived figures indexed for the grid and hero (FR-10).
     controller.onSaved = (path) =>
@@ -244,7 +256,9 @@
 {#if screen === 'library'}
   <LibraryScreen
     controller={library}
-    onNew={() => (newPanelOpen = true)}
+    onNew={() => showNewPanel()}
+    onPhoto={host.import?.openImage ? () => showNewPanel(true) : undefined}
+    onSample={() => void trySample()}
     onOpenFile={openFromDialog}
     onOpenEntry={(path) => void openPath(path)}
     onOpenHistory={(path) => void openPath(path, 'history')}
@@ -286,6 +300,7 @@
 
 <NewPanelDialog
   open={newPanelOpen}
+  {startWithPhoto}
   onCreate={(spec, choice) => void createPanel(spec, choice)}
   onClose={() => (newPanelOpen = false)}
   photoAvailable={!!host.import?.openImage}

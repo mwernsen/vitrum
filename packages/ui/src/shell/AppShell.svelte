@@ -286,6 +286,21 @@
   )
   const pieces = $derived(detection?.pieces ?? [])
   const diagnostics = $derived(detection?.diagnostics ?? [])
+  const gaps = $derived(diagnostics.filter((d) => d.kind !== 'duplicate-segment'))
+  let gapIndex = $state(0)
+  function locateGap() {
+    const gap = gaps[gapIndex % gaps.length]
+    if (!gap) return
+    viewport.piecesVisible = true
+    viewport.centerOn(gap.at)
+    gapIndex = (gapIndex + 1) % gaps.length
+  }
+  function chooseGlass() {
+    tools.deactivate()
+    reinforce.setMode('off')
+    paint.setMode('paint')
+    dockSection = 'glass'
+  }
 
   // Glass assignment (F-023). The document stores only what the user painted; this controller
   // resolves each piece's effective glass (direct, or inherited across splits/merges via the
@@ -1233,7 +1248,34 @@
       onSelect={(section) => (dockSection = section)}
       attentionCount={drc.summary.attention}
     />
+    {#snippet guidance()}
+      {#if viewMode === 'design' && controller && !controller.readOnly}
+        <div class="first-step" aria-live="polite">
+          {#if gaps.length}
+            <span
+              >Snap the open ends together to close the shape. Circles mark free ends and crosses
+              mark gaps.</span
+            >
+            <button onclick={locateGap}>Show open ends · {gaps.length}</button>
+          {:else if !pieces.length && !segments.length}
+            <span
+              >Start with a closed outline. Press R and drag a rectangle, then draw a line across
+              it.</span
+            >
+          {:else if unassignedCount}
+            <span
+              >{pieces.length === 1
+                ? 'First piece closed.'
+                : unassignedCount + ' of ' + pieces.length + ' pieces need glass.'} Pick a swatch, then
+              click inside a piece.</span
+            >
+            <button onclick={chooseGlass}>Choose glass</button>
+          {/if}
+        </div>
+      {/if}
+    {/snippet}
     <DockPanel
+      {guidance}
       section={dockSection}
       meta={dockMeta}
       {viewport}
@@ -1418,6 +1460,14 @@
   drcWarningCount={drc.summary.warning}
   checksRun={drc.summary.current}
   cutFailures={blockedCuts ? invalidCuts : []}
+  panelSize={formatLength(panel.widthMm, viewport.unit) +
+    ' × ' +
+    formatLength(panel.heightMm, viewport.unit)}
+  techniqueName={technique?.kind === 'foil' ? 'Copper foil' : 'Lead came'}
+  {unassignedCount}
+  {unnumberedCount}
+  waived={drc.result.excluded.length}
+  onCalibration={exportPdf ? () => void print.calibration(exportPdf!) : undefined}
   onExport={runOutput}
 />
 
@@ -1426,6 +1476,20 @@
 <TraceDialog controller={tracer} onTrace={runTrace} />
 
 <style>
+  .first-step {
+    display: grid;
+    gap: var(--space-2);
+    font: var(--text-body);
+  }
+  .first-step button {
+    cursor: pointer;
+    padding: var(--space-2);
+    color: var(--cobalt-600);
+    background: var(--surface-page);
+    border: 1px solid currentColor;
+    border-radius: var(--radius-sm);
+  }
+
   /* Cockpit v2: the 44px readiness strip is gone — readiness is one meter in the top bar — so the
      shell is three rows and the canvas gets the space back. */
   .shell {

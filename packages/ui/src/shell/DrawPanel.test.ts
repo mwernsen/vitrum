@@ -127,7 +127,7 @@ describe('DrawPanel — the sections it absorbed', () => {
   it('shows a tracing placeholder without a reference controller', () => {
     const { viewport } = setup()
     render(DrawPanel, { viewport })
-    expect(screen.getByText('Reference underlay · F-051')).toBeInTheDocument()
+    expect(screen.getByText('Reference image')).toBeInTheDocument()
   })
 
   it('no longer carries the overlay-visibility rows — those moved to the canvas chip', () => {

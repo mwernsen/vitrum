@@ -1,5 +1,6 @@
 import type { BBox } from '@vitrum/geometry'
 import {
+  buildCalibrationDocument,
   buildPrintDocument,
   computeTiling,
   DEFAULT_MARGIN_MM,
@@ -102,6 +103,19 @@ export class PrintController {
    * Build and export the PDF. Resolves to the saved path (null if the user cancelled the save
    * dialog). Errors are captured into `errorMessage` rather than thrown, so the dialog can show them.
    */
+  async calibration(savePdf: SavePdf): Promise<void> {
+    this.exporting = true
+    this.errorMessage = null
+    try {
+      const bytes = await renderPdf(buildCalibrationDocument(this.optionsFor('Calibration')))
+      await savePdf('Vitrum-calibration.pdf', bytes)
+    } catch (error) {
+      this.errorMessage = error instanceof Error ? error.message : String(error)
+    } finally {
+      this.exporting = false
+    }
+  }
+
   async export(scene: PrintScene, projectName: string, savePdf: SavePdf): Promise<string | null> {
     this.exporting = true
     this.errorMessage = null

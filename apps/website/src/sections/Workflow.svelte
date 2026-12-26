@@ -8,7 +8,7 @@
     {
       number: '02',
       title: 'Check',
-      body: 'The design rule checker validates every piece for cuttability and the panel for structural integrity, live.',
+      body: 'Spot tight curves, narrow pieces and potential reinforcement problems while you draw.',
     },
     {
       number: '03',

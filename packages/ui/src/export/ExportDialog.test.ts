@@ -119,3 +119,27 @@ it('identifies an uncuttable piece and lets the maker locate it', async () => {
   await fireEvent.click(screen.getByRole('button', { name: /Locate A4/ }))
   expect(locate).toHaveBeenCalledOnce()
 })
+
+it('sets print content from the task and offers calibration independently', async () => {
+  const onCalibration = vi.fn()
+  const p = props({
+    panelSize: '240 mm × 300 mm',
+    techniqueName: 'Copper foil',
+    onCalibration,
+    unassignedCount: 1,
+  })
+  render(ExportDialog, p)
+  await fireEvent.click(screen.getByText('Cut pieces'))
+  expect(p.controller.docType).toBe('tiled')
+  expect(p.print.content).toBe('cut')
+  expect(screen.getByText(/1 without glass/)).toBeInTheDocument()
+  await fireEvent.click(screen.getByText('Save one-page calibration PDF'))
+  expect(onCalibration).toHaveBeenCalledOnce()
+  expect(p.onExport).not.toHaveBeenCalled()
+  await fireEvent.click(screen.getByText('Assemble at 1:1'))
+  expect(p.print.content).toBe('cartoon')
+  await fireEvent.click(screen.getByText('Show a client'))
+  expect(p.controller.pdfScaleMode).toBe('fit')
+  await fireEvent.click(screen.getByText('Buy glass'))
+  expect(p.controller.docType).toBe('bom')
+})

@@ -72,9 +72,9 @@ describe('NewPanelDialog (F-058 FR-3)', () => {
       expect(onCreate).toHaveBeenCalledWith(expect.anything(), { fromPhoto: false })
     })
 
-    it('mentions that templates are still to come, so the third path is not a mystery', () => {
+    it('describes a blank panel without internal feature codes', () => {
       open({ photoAvailable: false })
-      expect(screen.getByText(/Pattern templates arrive with F-060/)).toBeInTheDocument()
+      expect(screen.getByText(/Start with a blank drawing/)).toBeInTheDocument()
     })
   })
 })

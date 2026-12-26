@@ -31,9 +31,8 @@
     </div>
     <h1>Draw the lead lines. Everything else follows.</h1>
     <p class="sub">
-      Vitrum is a desktop app for designing stained glass panels with CAD discipline. The lead line
-      network is the single source of truth — pieces, cut patterns, cutting lists and full-scale
-      cartoons are derived from it and checked live against real manufacturability rules.
+      Sketch a stained glass panel or trace a photo. Move a seam and see the pieces change. Check
+      difficult cuts, plan your glass purchase and print a full-size pattern at home.
     </p>
     <div class="actions">
       <Cta href={isDirect ? href : '#download'} variant="accent" size="lg">{label}</Cta>
@@ -43,7 +42,14 @@
     </div>
     <p class="fine">
       {#if isDirect}
-        Version {releaseState.release?.version} · free · <a href="#download">other platforms</a>
+        Version {releaseState.release?.version} · free ·
+        <a href="#download">installation notes and other platforms</a>
+        <br />
+        {#if platform?.startsWith('mac')}This beta is ad-hoc signed. macOS may ask you to approve
+          Vitrum in Privacy &amp; Security.
+        {:else if platform === 'windows'}This beta installer is unsigned. Windows may show a
+          SmartScreen warning.
+        {:else}Choose the package for your Linux distribution.{/if}
       {:else}
         macOS, Windows and Linux. Local-first: your designs are files you own.
       {/if}

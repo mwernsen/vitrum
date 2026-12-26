@@ -33,3 +33,14 @@ it('archives malformed recovery data and starts the library', async () => {
   expect(await screen.findByText(/preserved.bak/)).toBeInTheDocument()
   expect(screen.getByTestId('library-empty')).toBeInTheDocument()
 })
+
+it('lets a first-time maker edit a sample and choose glass', async () => {
+  const { createFakeHost } = await import('./document/fakeHost')
+  const { fireEvent } = await import('@testing-library/svelte')
+  render(App, { host: { ...createFakeHost(), launchScreen: true } })
+  await fireEvent.click(await screen.findByText('Try a sample'))
+  expect(await screen.findByText('Tidal light')).toBeInTheDocument()
+  expect(screen.getByText(/1 of 6 pieces need glass/)).toBeInTheDocument()
+  await fireEvent.click(screen.getByText('Choose glass'))
+  expect(await screen.findByRole('region', { name: 'Glass palette' })).toBeInTheDocument()
+})

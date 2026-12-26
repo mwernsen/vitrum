@@ -30,6 +30,12 @@
     /** Content bounds to tile over (panel ∪ geometry), for the tiled tile-count summary. */
     bounds: BBox | null
     cutFailures?: { label: string; reason: string; locate: () => void }[]
+    panelSize?: string
+    techniqueName?: string
+    unassignedCount?: number
+    unnumberedCount?: number
+    waived?: number
+    onCalibration?: () => void
     pieceCount: number
     /** Whether a live BOM report exists (cutting list has content). */
     hasBom: boolean
@@ -51,6 +57,12 @@
     quote,
     bounds,
     cutFailures = [],
+    panelSize,
+    techniqueName,
+    unassignedCount = 0,
+    unnumberedCount = 0,
+    waived = 0,
+    onCalibration,
     pieceCount,
     hasBom,
     hasQuote,
@@ -153,6 +165,22 @@
             : true),
   )
 
+  function preset(task: 'client' | 'assemble' | 'cut' | 'buy') {
+    if (task === 'client') {
+      controller.docType = 'design-sheet'
+      controller.pdfLook = 'render'
+      controller.pdfScaleMode = 'fit'
+    } else if (task === 'buy') {
+      controller.docType = 'bom'
+      controller.bomFormat = 'pdf'
+    } else {
+      controller.docType = 'tiled'
+      print.content = task === 'cut' ? 'cut' : 'cartoon'
+      print.includeNumbers = true
+      print.includeCalibrationRuler = true
+    }
+  }
+
   function num(value: string, fallback: number): number {
     const n = Number.parseFloat(value)
     return Number.isFinite(n) ? n : fallback
@@ -161,6 +189,37 @@
 
 <Dialog open={controller.open} title="Export" width={560} onClose={() => (controller.open = false)}>
   <div class="export">
+    <div class="tasks" role="group" aria-label="Export shortcuts">
+      <Button size="sm" variant="secondary" onclick={() => preset('client')}>Show a client</Button>
+      <Button size="sm" variant="secondary" onclick={() => preset('assemble')}
+        >Assemble at 1:1</Button
+      >
+      <Button size="sm" variant="secondary" onclick={() => preset('cut')}>Cut pieces</Button>
+      <Button size="sm" variant="secondary" onclick={() => preset('buy')}>Buy glass</Button>
+    </div>
+    {#if panelSize}
+      <div class="preflight" aria-live="polite">
+        <strong>{panelSize} · {techniqueName} · {pieceCount} pieces</strong>
+        <span>{unassignedCount} without glass · {unnumberedCount} unnumbered · {waived} waived</span
+        >
+        {#if checksRun && !drcWarningCount && !drcErrorCount}<span
+            >No active errors or warnings</span
+          >{/if}
+        {#if controller.docType === 'tiled' && tiling}
+          <span
+            >Actual size · 1:1 · {tiling.tiles.length} pattern sheets{print.includeOverviewMap
+              ? ' + overview'
+              : ''}</span
+          >
+        {:else if controller.docType === 'design-sheet'}
+          <span
+            >{controller.pdfScaleMode === 'fit'
+              ? 'Scaled to fit · preview only'
+              : 'Actual size · 1:1'}</span
+          >
+        {/if}
+      </div>
+    {/if}
     <Select
       size="sm"
       label="What to export"
@@ -347,6 +406,12 @@
         printer to
         <strong>100% (actual size)</strong> — the tile grid is previewed on the canvas.
       </p>
+      {#if onCalibration}
+        <Button size="sm" variant="secondary" disabled={busy} onclick={onCalibration}
+          >Save one-page calibration PDF</Button
+        >
+        <p class="note">Print the test square first. Both sides should measure 100 mm.</p>
+      {/if}
     {:else if controller.docType === 'bom'}
       <Select
         size="sm"
@@ -436,6 +501,20 @@
 </Dialog>
 
 <style>
+  .tasks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .preflight {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    background: var(--surface-sunken);
+    border-radius: var(--radius-sm);
+    font: var(--text-small);
+  }
+
   .export {
     display: flex;
     flex-direction: column;

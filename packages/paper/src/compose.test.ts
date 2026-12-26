@@ -194,3 +194,13 @@ it('rejects missing cut paths while keeping cartoon previews available', () => {
   )
   expect(() => buildPrintDocument(scene(), options())).not.toThrow()
 })
+
+it('puts a true 100 mm calibration square on one landscape page', async () => {
+  const { buildCalibrationDocument } = await import('./compose')
+  const doc = buildCalibrationDocument(options({ orientation: 'landscape' }))
+  expect(doc.pages).toHaveLength(1)
+  expect(doc.pages[0]).toMatchObject({ widthMm: 297, heightMm: 210 })
+  expect(doc.pages[0]!.ops).toContainEqual(
+    expect.objectContaining({ kind: 'rect', rect: { x: 98.5, y: 55, w: 100, h: 100 } }),
+  )
+})

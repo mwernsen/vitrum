@@ -13,6 +13,7 @@
   import DrawPanel from './DrawPanel.svelte'
 
   interface Props {
+    guidance?: Snippet
     /** The open section, chosen from the activity rail (the sole switcher — no tabs here). */
     section: DockSection
     /** A mono one-liner for the section header: the count that section is about. */
@@ -56,6 +57,7 @@
   }
 
   let {
+    guidance,
     section,
     meta = '',
     viewport,
@@ -105,6 +107,7 @@
       {@render nest?.()}
     {:else if section === 'draw'}
       <DrawPanel
+        {guidance}
         {viewport}
         {tools}
         {paint}

@@ -53,6 +53,10 @@
   const showCutting = $derived(sections === 'all' || sections === 'cutting')
   const showMaterials = $derived(sections === 'all' || sections === 'materials')
 
+  const assigned = $derived(report.glass.filter((item) => item.glassId !== null))
+  const missing = $derived(report.pieceCount - assigned.reduce((n, item) => n + item.count, 0))
+  const buyArea = $derived(assigned.reduce((n, item) => n + item.buyAreaMm2, 0))
+  const sheetCount = $derived(assigned.reduce((n, item) => n + (item.sheet?.sheetsNeeded ?? 0), 0))
   const hasPieces = $derived(report.pieceCount > 0)
 
   /** Rows re-sorted for display: by number (core default) or by area, largest first. */
@@ -157,6 +161,22 @@
   {#if showMaterials && hasPieces}
     <section>
       <span class="eyebrow">Bill of materials</span>
+      <div class="bom-block" aria-label="Glass purchase summary">
+        <strong>Buy {formatAreaLarge(buyArea, unit)} across {assigned.length} glass types</strong>
+        <span class="note"
+          >Includes {pct(factors.glassWaste)}% waste. {sheetCount} sheets by area for glass with known
+          stock sizes. Check the fit in Nest.</span
+        >
+        {#if missing}<span class="note"
+            >{missing} pieces without glass excluded from the purchase total.</span
+          >{/if}
+        {#if assigned.some((item) => !item.sheet)}<span class="note"
+            >Some stock sizes are missing. Confirm sheet sizes with your supplier.</span
+          >{/if}
+        {#if assigned.some((item) => item.cost === undefined)}<span class="note"
+            >Prices are incomplete.</span
+          >{/if}
+      </div>
 
       <div class="bom-block">
         <span class="sub">Glass</span>
@@ -169,9 +189,10 @@
             <span class="lname"><span class="code">{item.code}</span> {item.name}</span>
             <span class="lvalue">
               {formatAreaLarge(item.buyAreaMm2, unit)}{#if item.sheet}
-                · {item.sheet.sheetsNeeded} sheet{item.sheet.sheetsNeeded === 1
-                  ? ''
-                  : 's'}{/if}{#if item.cost !== undefined}
+                · {item.sheet.sheetsNeeded} sheet{item.sheet.sheetsNeeded === 1 ? '' : 's'} at {formatLength(
+                  item.sheet.widthMm,
+                  unit,
+                )} × {formatLength(item.sheet.heightMm, unit)}{/if}{#if item.cost !== undefined}
                 · {money(item.cost)}{/if}
             </span>
           </button>

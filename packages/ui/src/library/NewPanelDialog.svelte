@@ -22,9 +22,16 @@
     onClose: () => void
     /** Whether tracing a photo is available (needs the host's image import). Absent ⇒ hidden. */
     photoAvailable?: boolean
+    startWithPhoto?: boolean
   }
 
-  let { open = $bindable(false), onCreate, onClose, photoAvailable = false }: Props = $props()
+  let {
+    open = $bindable(false),
+    onCreate,
+    onClose,
+    photoAvailable = false,
+    startWithPhoto = false,
+  }: Props = $props()
 
   // The dimensions are held as typed text so a half-entered value is not an error yet; the pure
   // `validateNewPanel` (F-058 FR-3) owns parsing, unit conversion and the per-field messages.
@@ -48,7 +55,7 @@
       height = '400'
       units = 'mm'
       technique = 'lead'
-      fromPhoto = false
+      fromPhoto = startWithPhoto
       submitted = false
     }
   })
@@ -132,7 +139,7 @@
           leaves the blank panel.
         </p>
       {:else}
-        <p class="note">A blank cartoon. Pattern templates arrive with F-060.</p>
+        <p class="note">Start with a blank drawing at the size you choose.</p>
       {/if}
     </fieldset>
 

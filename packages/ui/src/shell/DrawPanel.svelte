@@ -29,6 +29,7 @@
   import { TOOL_ITEMS, activeTool, type ToolItem } from './tools'
 
   interface Props {
+    guidance?: import('svelte').Snippet
     viewport: ViewportController
     /** The drawing-tool controller (F-011). Absent ⇒ the grid renders inert. */
     tools?: ToolController
@@ -56,6 +57,7 @@
   }
 
   let {
+    guidance,
     viewport,
     tools,
     paint,
@@ -191,6 +193,7 @@
         {/each}
       </div>
       <span class="hint" data-testid="tool-hint">{active.hint}</span>
+      {@render guidance?.()}
     </section>
 
     <!-- ── Snapping ── -->
@@ -339,13 +342,15 @@
       </div>
 
       {#if !reference}
-        <span class="hint">Reference underlay · F-051</span>
+        <span class="hint">Reference image</span>
       {:else}
         {#if reference.error}
           <span class="error" role="alert">{reference.error}</span>
         {/if}
         {#if referenceLayers.length === 0}
-          <span class="hint">No reference images. Add a photo or scan to trace over.</span>
+          <span class="hint"
+            >No reference images. Add a photo or scan, then calibrate a known length before tracing.</span
+          >
         {:else}
           <div class="ref-rows">
             {#each referenceLayers as layer (layer.id)}

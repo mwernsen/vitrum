@@ -19,6 +19,8 @@
     controller: LibraryController
     /** Start a new panel — opens the new-panel dialog (FR-3). */
     onNew: () => void
+    onSample?: () => void
+    onPhoto?: () => void
     /** Open a `.vitrum` file from disk through the native dialog (FR-2). */
     onOpenFile: () => void
     /** Open a library entry (FR-2). */
@@ -34,6 +36,8 @@
   let {
     controller,
     onNew,
+    onSample,
+    onPhoto,
     onOpenFile,
     onOpenEntry,
     onOpenHistory,
@@ -242,6 +246,9 @@
 
         <div class="library-head">
           <h2>All panels</h2>
+          {#if controller.rows.length && onSample}
+            <button type="button" class="secondary" onclick={onSample}>Try a sample</button>
+          {/if}
 
           <button class="open" type="button" onclick={onOpenFile}>
             <FolderOpen size={16} />
@@ -260,9 +267,16 @@
         {:else if controller.rows.length === 0}
           <p class="note" data-testid="library-empty">
             {controller.loaded
-              ? 'No panels yet. Start one from a blank cartoon.'
+              ? 'No panels yet. Start with your own idea or finish a six-piece sample.'
               : 'Reading your panels…'}
           </p>
+          {#if controller.loaded}
+            <div class="starts">
+              {#if onSample}<button class="new" onclick={onSample}>Try a sample</button>{/if}
+              {#if onPhoto}<button class="secondary" onclick={onPhoto}>Trace a photo</button>{/if}
+              <button class="secondary" onclick={onNew}>Start blank</button>
+            </div>
+          {/if}
         {/if}
 
         <div class="grid">
@@ -335,6 +349,13 @@
 </div>
 
 <style>
+  .starts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-block: var(--space-4);
+  }
+
   .portal {
     display: flex;
     flex-direction: column;

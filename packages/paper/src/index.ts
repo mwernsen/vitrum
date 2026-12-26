@@ -67,7 +67,7 @@ export {
 } from './scene'
 
 // Composition + rendering
-export { buildPrintDocument } from './compose'
+export { buildPrintDocument, buildCalibrationDocument } from './compose'
 export { renderPdf } from './pdf'
 
 // Cutting list / BOM (F-042)

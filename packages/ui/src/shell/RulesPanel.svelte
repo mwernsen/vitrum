@@ -33,7 +33,20 @@
   const visible = $derived(result.violations.filter((v) => shown[v.severity]))
   // The one thing to fix next: the most severe visible violation. The engine already orders
   // violations by severity, so the head of the filtered list is it.
-  const top = $derived<Violation | null>(visible[0] ?? null)
+  const top = $derived<Violation | null>(visible.find((v) => v.severity !== 'info') ?? null)
+  const advice: Record<string, string> = {
+    'dangling-line': 'Extend the loose end to a seam or remove the stray line.',
+    'near-miss-joint': 'Zoom in before welding. Check that the two ends belong to the same joint.',
+    'open-border': 'Connect the two border ends to enclose the outside of the panel.',
+    'unassigned-glass': 'Choose a swatch in Glass and click the unpainted piece.',
+    'min-piece-size': 'Move a neighbouring seam outward or combine this piece with its neighbour.',
+    sliver: 'Widen the narrow end by moving its nearest joint.',
+    'concave-curvature': 'Soften the inside curve or split the piece at the deepest point.',
+    'concave-notch': 'Run a seam from the notch to an outside edge.',
+    'sharp-point': 'Round off the tip or move the joint to widen the angle.',
+    'degenerate-cut-contour': 'Widen this piece and check the cutting allowance before printing.',
+    'hinge-line': 'Stagger the joints so one straight seam does not cross the panel.',
+  }
 
   const SEVERITY_OPTIONS = [
     { label: 'Error', value: 'error' },
@@ -96,7 +109,9 @@
     <div class="fix-next" data-testid="fix-next" style={`--sev:${severityVar(top.severity)}`}>
       <span class="eyebrow sev">Fix next</span>
       <span class="fx-title">{top.title}</span>
+      <span class="fx-explain">{top.message}</span>
       <span class="fx-explain">{top.explain}</span>
+      {#if advice[top.ruleId]}<strong class="fx-explain">{advice[top.ruleId]}</strong>{/if}
       <div class="fx-actions">
         {#if top.quickFix}
           <button class="primary" onclick={() => drc.applyQuickFix(top)}
@@ -240,6 +255,7 @@
           {#if selected}
             <div class="detail">
               <p class="explain">{v.explain}</p>
+              {#if advice[v.ruleId]}<p class="explain">{advice[v.ruleId]}</p>{/if}
               <div class="fixes">
                 {#if v.quickFix}
                   <button class="fix" onclick={() => drc.applyQuickFix(v)}

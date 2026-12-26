@@ -414,3 +414,28 @@ function clamp(min: number, max: number, v: number): number {
 
 /** Re-export for consumers building the world bounds. */
 export type { BBox }
+
+/** One true-size square tests both printer axes independently of the drawing. */
+export function buildCalibrationDocument(options: PrintOptions): PdfDoc {
+  const { widthMm, heightMm } = orientedSize(options.paper, options.orientation)
+  const side = CALIBRATION_LENGTH_MM
+  const x = (widthMm - side) / 2
+  const y = (heightMm - side) / 2
+  if (x < 8 || y < 22)
+    throw new Error('Choose paper at least 116 × 144 mm for the calibration sheet.')
+  const page = new PageBuilder(widthMm, heightMm)
+  const stroke = { color: INK, widthMm: 0.25 }
+  const label = (dy: number, text: string) =>
+    page.text(vec2(widthMm / 2, y + dy), text, { sizePt: 10, color: INK, align: 'center' })
+  label(-10, 'Vitrum  /  Print at actual size (100%)')
+  page.rect({ x, y, w: side, h: side }, { stroke })
+  for (let i = 10; i < side; i += 10) {
+    const tick = i === 50 ? 5 : 2
+    page.line(vec2(x + i, y), vec2(x + i, y + tick), stroke)
+    page.line(vec2(x, y + i), vec2(x + tick, y + i), stroke)
+  }
+  label(48, '100 mm × 100 mm')
+  label(56, 'Measure between the centres of opposite lines.')
+  label(side + 9, 'If either side differs, turn off page fitting and print again.')
+  return { title: 'Vitrum printer calibration', pages: [page.build('Calibration')] }
+}
