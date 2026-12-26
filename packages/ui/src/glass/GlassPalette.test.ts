@@ -71,9 +71,9 @@ describe('GlassPalette (F-022)', () => {
   it('filters by transparency facet (FR-3)', async () => {
     const user = userEvent.setup()
     render(GlassPalette, { library, libraryActions: actions() })
-    // The transparency select is the second combobox (after hue).
+    // The transparency select is the third combobox (after collection and hue).
     const selects = screen.getAllByRole('combobox')
-    await user.selectOptions(selects[1]!, 'opaque')
+    await user.selectOptions(selects[2]!, 'opaque')
     expect(screen.getByTestId('glass-count')).toHaveTextContent('1 of 3')
     expect(screen.getByText('Navy opaque')).toBeInTheDocument()
   })
@@ -238,4 +238,17 @@ describe('GlassPalette (F-022)', () => {
     expect(onAddToProject).toHaveBeenCalledTimes(1)
     expect((onAddToProject.mock.calls[0]![0] as Glass).id).toBe('ruby')
   })
+})
+
+it('selects supplier glass by code without modifying the personal library', async () => {
+  const user = userEvent.setup()
+  const onSelect = vi.fn()
+  const libraryActions = actions()
+  render(GlassPalette, { library, libraryActions, onSelect })
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Collection' }), 'oceanside')
+  await user.click(screen.getByRole('button', { name: /Black Opal Iridescent 1009S-F-IR/ }))
+  expect(onSelect).toHaveBeenCalledWith(
+    expect.objectContaining({ sku: '1009S-F-IR', finish: 'iridescent' }),
+  )
+  expect(libraryActions.upsert).not.toHaveBeenCalled()
 })

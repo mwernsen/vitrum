@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { collectionOptions, collectionGlasses, chip } from './catalogs'
+  let collection = $state('')
+
   import {
     filterGlasses,
     type Glass,
@@ -68,7 +71,10 @@
 
   const filter = $derived(toGlassFilter({ query, hue, transparency, texture }))
 
-  const activeGlasses = $derived(scope === 'project' && project ? project : library)
+  const supplier = $derived(scope === 'library' && collection !== '')
+  const activeGlasses = $derived(
+    scope === 'project' && project ? project : collectionGlasses(collection, library),
+  )
   const activeActions = $derived(
     scope === 'project' && projectActions ? projectActions : libraryActions,
   )
@@ -97,7 +103,7 @@
   }
 
   function openEdit(glass: Glass): void {
-    editing = glass
+    editing = supplier ? { ...glass, id: libraryActions.newId() } : glass
     editorOpen = true
   }
 
@@ -107,6 +113,7 @@
 
   function onSave(glass: Glass): void {
     activeActions.upsert(glass)
+    if (supplier) collection = ''
     editorOpen = false
   }
 
@@ -122,7 +129,7 @@
 
   function swatchStyle(glass: Glass): string {
     if (glass.swatch) return `background-image: url(${glass.swatch}); background-size: cover;`
-    return `background-color: ${glass.color};`
+    return chip(glass)
   }
 </script>
 
@@ -148,6 +155,17 @@
   <Input size="sm" placeholder="Search glass…" value={query} onchange={(v) => (query = v)} />
 
   <div class="filters">
+    {#if scope === 'library'}
+      <Select
+        size="sm"
+        label="Collection"
+        options={collectionOptions}
+        value={collection}
+        onchange={(v) => (collection = v)}
+      />
+      {#if supplier}<small>Estimated colours, textures and sizes. Check a physical sample.</small
+        >{/if}
+    {/if}
     <Select
       size="sm"
       options={HUE_OPTIONS}
@@ -181,14 +199,18 @@
               class="glass"
               class:selected={onSelect && glass.id === selectedId}
               type="button"
-              aria-label={glass.name}
+              aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
               aria-pressed={onSelect ? glass.id === selectedId : undefined}
               onclick={() => (onSelect ? onSelect(glass) : openEdit(glass))}
             >
               <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
               <span class="meta">
                 <span class="name">{glass.name}</span>
-                <span class="sub">{cap(glass.transparency)} · {cap(glass.texture)}</span>
+                <span class="sub"
+                  >{glass.sku ? glass.sku + ' · ' : ''}{cap(glass.transparency)} · {cap(
+                    glass.texture,
+                  )}</span
+                >
               </span>
             </button>
             {#if onSelect}
@@ -243,10 +265,14 @@
   open={editorOpen}
   glass={editing}
   newId={activeActions.newId}
-  scopeLabel={scope === 'project' ? 'Project glass' : 'Library glass'}
+  scopeLabel={supplier
+    ? 'Save a library copy'
+    : scope === 'project'
+      ? 'Project glass'
+      : 'Library glass'}
   {onSave}
-  onDelete={editing ? onDelete : undefined}
-  onDuplicate={editing ? onDuplicate : undefined}
+  onDelete={editing && !supplier ? onDelete : undefined}
+  onDuplicate={editing && !supplier ? onDuplicate : undefined}
   onClose={closeEditor}
 />
 

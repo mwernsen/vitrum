@@ -10,6 +10,7 @@ import {
 } from '@vitrum/core'
 import { clamp01, type BBox, type Vec2 } from '@vitrum/geometry'
 
+import { MATERIAL_GLSL, materialUniforms } from '../render/material'
 import type { CameRibbonInput, GlassPieceInput } from '../render/glass-gl'
 import type { CameJoint } from '../render/joints'
 
@@ -130,7 +131,7 @@ float heightAt(vec2 q, float freq) {
   if (uTexKind == 1) { return 1.0 - abs(2.0 * gnoise(fq) - 1.0); }
   else if (uTexKind == 2) { return smoothstep(0.72, 0.92, gnoise(fq)); }
   else if (uTexKind == 3) { return gnoise(vec2(fq.x / uAniso, fq.y)); }
-  else if (uTexKind == 4) { return 0.5 + 0.5 * sin(q.y * freq * 6.2831853 / uAniso) * (0.6 + 0.4 * gnoise(fq)); }
+  else if (uTexKind == 4) { return 0.5 + 0.5 * sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5)) * (0.6 + 0.4 * gnoise(fq)); }
   else if (uTexKind == 5) { return gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4; }
   return gnoise(fq);
 }
@@ -139,35 +140,41 @@ float heightAt(vec2 q, float freq) {
 // the scatter accumulation are in linear light (gamma-correct compositing).
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 
+${MATERIAL_GLSL}
+uniform vec4 uPlacement;
 void main() {
-  vec2 fq = vWorld * uFreq;
+  vec2 p=vWorld-uPlacement.xy;
+  float c=cos(uPlacement.z),s=sin(uPlacement.z);
+  vec2 q=vec2(c*p.x+s*p.y,-s*p.x+c*p.y)/max(uPlacement.w,0.001);
+  float blend=pigmentMix(q);
+  vec2 fq = q * uFreq;
   float m = 1.0;
   if (uTexKind == 1) { m = 1.0 + uAmp * (2.0 * gnoise(fq) - 1.0); }
   else if (uTexKind == 2) { m = 1.0 - uAmp * smoothstep(0.72, 0.9, gnoise(fq)); }
   else if (uTexKind == 3) { m = 1.0 + uAmp * (2.0 * gnoise(vec2(fq.x / uAniso, fq.y)) - 1.0); }
-  else if (uTexKind == 4) { m = 1.0 + uAmp * sin(vWorld.y * uFreq * 6.2831853 / uAniso) * (0.6 + 0.4 * gnoise(fq)); }
+  else if (uTexKind == 4) { m = 1.0 + uAmp * sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5)) * (0.6 + 0.4 * gnoise(fq)); }
   else if (uTexKind == 5) { m = 1.0 + uAmp * (2.0 * (gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4) - 1.0); }
 
-  vec3 col = toLinear(uColor) * m;
+  vec3 col = mix(toLinear(uColor),toLinear(uAccentLit),blend) * m;
 
   // Relief, optical depth, hue drift and sheen — the same material terms as the render pass, so a
   // panel does not change substance when the view switches. Skipped when textures are toggled off.
   if (uAmp > 0.0 || uRelief > 0.0) {
     float hfreq = uFreq > 0.0 ? uFreq : 0.04;
     float st = max(uStep, 0.0001);
-    float h0 = heightAt(vWorld, hfreq);
-    float hx = heightAt(vWorld + vec2(st, 0.0), hfreq);
-    float hy = heightAt(vWorld + vec2(0.0, st), hfreq);
+    float h0 = heightAt(q, hfreq);
+    float hx = heightAt(q + vec2(st, 0.0), hfreq);
+    float hy = heightAt(q + vec2(0.0, st), hfreq);
     vec3 n = normalize(vec3(-(hx - h0) * uRelief / st, -(hy - h0) * uRelief / st, 1.0));
 
     float ratio = (max(uThickness, 0.1) / 3.0) / max(n.z, 0.25);
-    col *= pow(max(toLinear(uGlass), vec3(0.004)), vec3(ratio - 1.0));
+    col *= pow(max(mix(toLinear(uGlass),toLinear(uAccent),blend), vec3(0.004)), vec3(ratio - 1.0));
 
-    float d = gnoise(vWorld * 0.035) - 0.5;
+    float d = gnoise(q * 0.035) - 0.5;
     col *= vec3(1.0 + d * uHueDrift, 1.0 + d * uHueDrift * 0.15, 1.0 - d * uHueDrift);
 
     float fres = 0.04 + 0.96 * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
-    col += toLinear(uSunColor) * fres * uGloss * 0.18;
+    col += toLinear(uSunColor) * (fres * uGloss * 0.18 + finishLight(q,n));
   }
 
   frag = vec4(col, uMask);
@@ -285,7 +292,9 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
   const rayProgram = buildProgram(gl, VERT_FS, FRAG_RAYS)
   if (!emitProgram || !rayProgram) return null
 
+  const setMaterial = materialUniforms(gl, emitProgram)
   const e = {
+    uPlacement: gl.getUniformLocation(emitProgram, 'uPlacement'),
     aScreen: gl.getAttribLocation(emitProgram, 'aScreen'),
     aWorld: gl.getAttribLocation(emitProgram, 'aWorld'),
     uResolution: gl.getUniformLocation(emitProgram, 'uResolution'),
@@ -411,6 +420,17 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
 
         const glassRgb = hexToRgb(piece.color)
         const lit = sunLit(glassRgb, transmission(piece.transparency), sun)
+        const tt = piece.textureTransform
+        gl.uniform4f(
+          e.uPlacement,
+          tt.offsetXmm,
+          tt.offsetYmm,
+          (tt.rotationDeg * Math.PI) / 180,
+          tt.scale,
+        )
+        setMaterial(scene.showTextures ? piece.appearance : undefined, (rgb) =>
+          sunLit(rgb, transmission(piece.transparency), sun),
+        )
         const tex = scene.showTextures
           ? textureParams(piece.texture)
           : { kind: 0, frequencyPerMm: 0, amplitude: 0, anisotropy: 1 }
@@ -439,6 +459,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
       const ox = worldToScreen(viewport, { x: 1, y: 0 })
       const pxPerMm = Math.hypot(ox.x - o.x, ox.y - o.y) || 1
       gl.useProgram(emitProgram)
+      setMaterial(undefined)
       gl.uniform3f(e.uColor, 0, 0, 0)
       gl.uniform1i(e.uTexKind, 0)
       gl.uniform1f(e.uAmp, 0)

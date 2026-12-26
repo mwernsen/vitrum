@@ -155,6 +155,16 @@ function normalizeGlass(value: unknown): Glass | null {
     transparency,
     texture,
     thicknessMm,
+    ...(['wispy', 'flow', 'cloud', 'ribbon'].includes(String(g['pattern']))
+      ? { pattern: g['pattern'] as Glass['pattern'] }
+      : {}),
+    ...(['iridescent', 'satin', 'aventurine'].includes(String(g['finish']))
+      ? { finish: g['finish'] as Glass['finish'] }
+      : {}),
+    ...(typeof g['accentColor'] === 'string' && /^#[0-9a-f]{6}$/i.test(g['accentColor'])
+      ? { accentColor: g['accentColor'] }
+      : {}),
+    ...(typeof g['grainMm'] === 'number' && g['grainMm'] >= 1 ? { grainMm: g['grainMm'] } : {}),
     ...(typeof g['manufacturer'] === 'string' ? { manufacturer: g['manufacturer'] } : {}),
     ...(typeof g['sku'] === 'string' ? { sku: g['sku'] } : {}),
     ...(typeof g['pricePerM2'] === 'number' ? { pricePerM2: g['pricePerM2'] } : {}),

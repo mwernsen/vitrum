@@ -172,12 +172,13 @@ describe('textureModulation', () => {
     expect(new Set(at).size).toBe(at.length)
   })
 
-  it('ripple runs along one axis: it varies down y but is flat in x at fixed y', () => {
-    // The wave term is a pure function of y; the noise term is what x contributes, so compare
+  it('ripple bends along the grain but varies more strongly across it', () => {
+    // Slow noise bends the crests along x. Compare
     // the y-sweep spread against the x-sweep spread at a fixed y.
     const downY = Array.from({ length: 30 }, (_, i) => textureModulation('ripple', 0, i * 3))
     const acrossX = Array.from({ length: 30 }, (_, i) => textureModulation('ripple', i * 3, 0))
     const spread = (v: number[]): number => Math.max(...v) - Math.min(...v)
+    expect(spread(acrossX)).toBeGreaterThan(0)
     expect(spread(downY)).toBeGreaterThan(spread(acrossX))
   })
 })

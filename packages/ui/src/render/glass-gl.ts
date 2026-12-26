@@ -7,10 +7,12 @@ import {
   transmission,
   worldToScreen,
   type Backlight,
+  type SheetAppearance,
   type Viewport,
 } from '@vitrum/core'
 import type { BBox, Vec2 } from '@vitrum/geometry'
 
+import { MATERIAL_GLSL, materialUniforms } from './material'
 import type { CameJoint } from './joints'
 
 /**
@@ -55,6 +57,7 @@ export interface GlassPieceInput {
   readonly bbox: BBox
   readonly color: string
   readonly transparency: TransparencyClass
+  readonly appearance?: SheetAppearance
   readonly texture: TextureTag
   /** Sheet thickness in mm, driving the Beer–Lambert optical path (F-064 thrust A). */
   readonly thicknessMm: number
@@ -182,7 +185,7 @@ float heightAt(vec2 q, float freq) {
   } else if (uTexKind == 3) {
     return gnoise(vec2(fq.x / uAniso, fq.y));
   } else if (uTexKind == 4) {
-    return 0.5 + 0.5 * sin(q.y * freq * 6.2831853 / uAniso) * (0.6 + 0.4 * gnoise(fq));
+    return 0.5 + 0.5 * sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5)) * (0.6 + 0.4 * gnoise(fq));
   } else if (uTexKind == 5) {
     return gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4;
   }
@@ -197,6 +200,7 @@ float heightAt(vec2 q, float freq) {
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 vec3 toSrgb(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
 
+${MATERIAL_GLSL}
 void main() {
   // Texture-space position: undo per-piece offset, rotation and scale (all in world mm).
   vec2 p = vWorld - uOffset;
@@ -220,7 +224,7 @@ void main() {
     m = 1.0 + uAmp * (2.0 * n - 1.0);
   } else if (uTexKind == 4) {
     // ripple: directional waves plus a little noise
-    float wave = sin(q.y * uFreq * 6.2831853 / uAniso);
+    float wave = sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5));
     m = 1.0 + uAmp * wave * (0.6 + 0.4 * gnoise(fq));
   } else if (uTexKind == 5) {
     // granite: fine high-frequency grain
@@ -228,7 +232,8 @@ void main() {
     m = 1.0 + uAmp * (2.0 * n - 1.0);
   }
 
-  vec3 base = toLinear(uColor);
+  float blend = pigmentMix(q);
+  vec3 base = mix(toLinear(uColor),toLinear(uAccentLit),blend);
   vec3 col = base * m;
 
   // --- The surface as a material (F-064 thrust A) ---------------------------
@@ -245,7 +250,7 @@ void main() {
   // *depth* rather than as varying brightness — the thing that makes glass read as a slab. Relative
   // to the reference thickness, so a flat 3 mm sheet reproduces litColor exactly.
   float ratio = (max(uThickness, 0.1) / 3.0) / max(n.z, 0.25);
-  col *= pow(max(toLinear(uGlass), vec3(0.004)), vec3(ratio - 1.0));
+  col *= pow(max(mix(toLinear(uGlass),toLinear(uAccent),blend), vec3(0.004)), vec3(ratio - 1.0));
 
   // Hue drift: real cathedral and streaky glass streaks *different colours* together, so warm and
   // cool are pushed in opposite directions rather than the whole piece just dimming.
@@ -266,7 +271,7 @@ void main() {
   // reflectance climbs steeply, putting glints along dimple edges and ripple crests. This is the
   // strongest single cue that a surface is glass and not backlit paper.
   float fres = 0.04 + 0.96 * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
-  col += toLinear(uLight) * fres * uGloss * 0.22;
+  col += toLinear(uLight) * (fres * uGloss * 0.22 + finishLight(q,n));
 
   // Linear HDR out; the composite pass adds bloom and tone-maps.
   frag = vec4(col, 1.0);
@@ -464,6 +469,7 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
   // behave; 8-bit would band. Fall back where the extension is missing (older GPUs, headless).
   const floatColor = !!gl.getExtension('EXT_color_buffer_float')
 
+  const setMaterial = materialUniforms(gl, glassProgram)
   const g = {
     aScreen: gl.getAttribLocation(glassProgram, 'aScreen'),
     aWorld: gl.getAttribLocation(glassProgram, 'aWorld'),
@@ -670,6 +676,7 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
         const glass = hexToRgb(piece.color)
         const t = transmission(piece.transparency)
         const lit = litColor(glass, t, scene.backlight)
+        setMaterial(piece.appearance, (rgb) => litColor(rgb, t, scene.backlight))
         const tex = textureParams(piece.texture)
         const surf = surfaceParams(piece.texture, piece.transparency)
         const tt = piece.textureTransform

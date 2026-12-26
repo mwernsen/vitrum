@@ -59,7 +59,7 @@ export function bomToCsv(report: BomReport, unit: LengthUnit): string {
       lines.push(
         row(
           group.code,
-          group.name,
+          group.sku ? `${group.name} (${group.sku})` : group.name,
           r.label,
           num(lengthValue(r.widthMm, unit)),
           num(lengthValue(r.heightMm, unit)),
@@ -89,7 +89,7 @@ export function bomToCsv(report: BomReport, unit: LengthUnit): string {
     lines.push(
       row(
         item.code,
-        item.name,
+        item.sku ? `${item.name} (${item.sku})` : item.name,
         item.manufacturer ?? '',
         item.count,
         num(areaValue(item.netAreaMm2, unit)),

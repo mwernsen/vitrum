@@ -103,6 +103,11 @@ export interface Glass {
   readonly color: string
   readonly transparency: TransparencyClass
   readonly texture: TextureTag
+  /** Optional brand-neutral pigment distribution, physical grain scale and surface finish. */
+  readonly pattern?: 'wispy' | 'flow' | 'cloud' | 'ribbon'
+  readonly accentColor?: string
+  readonly grainMm?: number
+  readonly finish?: 'iridescent' | 'satin' | 'aventurine'
   /** Nominal thickness in mm (default 3). */
   readonly thicknessMm: number
   readonly manufacturer?: string

@@ -41,7 +41,11 @@ export interface NestControllerDeps {
 
 /** The default rotation policy for a glass: streaky glass is grain-constrained, else free-quadrant. */
 export function defaultRotationFor(glass: Glass | undefined): NestRotationPolicy {
-  return glass?.texture === 'streaky' ? 'flip' : 'quadrant'
+  return glass?.texture === 'streaky' ||
+    glass?.texture === 'ripple' ||
+    (glass?.pattern && glass.pattern !== 'cloud')
+    ? 'flip'
+    : 'quadrant'
 }
 
 /** The catalog sheet sizes offered for a glass, always including the fallback as a last resort. */

@@ -127,11 +127,19 @@ export interface GlassFilter {
 export function matchesGlass(glass: Glass, filter: GlassFilter): boolean {
   const q = filter.query?.trim().toLowerCase()
   if (q) {
-    const haystack = [glass.name, glass.manufacturer, glass.sku, glass.texture, glass.transparency]
+    const haystack = [
+      glass.name,
+      glass.manufacturer,
+      glass.sku,
+      glass.finish,
+      glass.pattern,
+      glass.texture,
+      glass.transparency,
+    ]
       .filter((s): s is string => typeof s === 'string')
       .join(' ')
       .toLowerCase()
-    if (!haystack.includes(q)) return false
+    if (!q.split(/\s+/).every((word) => haystack.includes(word))) return false
   }
   if (filter.hue && hueBucket(glass.color) !== filter.hue) return false
   if (filter.transparency && glass.transparency !== filter.transparency) return false

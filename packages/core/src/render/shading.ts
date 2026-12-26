@@ -306,7 +306,10 @@ export function heightField(texture: TextureTag, x: number, y: number): number {
       return gnoise(fx / anisotropy, fy)
     case TEXTURE_KIND.ripple:
       return (
-        0.5 + 0.5 * Math.sin((y * freq * 2 * Math.PI) / anisotropy) * (0.6 + 0.4 * gnoise(fx, fy))
+        0.5 +
+        0.5 *
+          Math.sin((fy * 6 * Math.PI) / anisotropy + 5 * (gnoise(fx * 0.23, fy * 0.42) - 0.5)) *
+          (0.6 + 0.4 * gnoise(fx, fy))
       )
     case TEXTURE_KIND.granite:
       return gnoise(fx, fy) * 0.6 + gnoise(fx * 2.7, fy * 2.7) * 0.4
@@ -404,7 +407,7 @@ export function textureModulation(texture: TextureTag, x: number, y: number): nu
     case TEXTURE_KIND.streaky:
       return 1 + amp * (2 * gnoise(fx / aniso, fy) - 1)
     case TEXTURE_KIND.ripple: {
-      const wave = Math.sin((y * freq * 2 * Math.PI) / aniso)
+      const wave = Math.sin((fy * 6 * Math.PI) / aniso + 5 * (gnoise(fx * 0.23, fy * 0.42) - 0.5))
       return 1 + amp * wave * (0.6 + 0.4 * gnoise(fx, fy))
     }
     case TEXTURE_KIND.granite: {
@@ -414,4 +417,61 @@ export function textureModulation(texture: TextureTag, x: number, y: number): nu
     default:
       return 1
   }
+}
+
+/** Colour within the sheet is independent of the relief pressed into its surface. */
+export const PATTERN_KIND = { wispy: 1, flow: 2, cloud: 3, ribbon: 4 } as const
+export const FINISH_KIND = { iridescent: 1, satin: 2, aventurine: 3 } as const
+export interface SheetAppearance {
+  readonly pattern?: keyof typeof PATTERN_KIND
+  readonly accentColor?: string
+  readonly grainMm?: number
+  readonly finish?: keyof typeof FINISH_KIND
+}
+
+/** Texture coordinates in mm, shared with the two WebGL passes in material.ts. */
+export function pigmentMix(sheet: SheetAppearance, x: number, y: number): number {
+  if (!sheet.pattern || !sheet.accentColor) return 0
+  const size = Math.max(1, sheet.grainMm ?? 36)
+  const u = x / size,
+    v = y / size
+  const drift = gnoise(u * 0.65, v * 0.85) - 0.5
+  const band = v + drift * 1.6
+  const smooth = (a: number, b: number, n: number) => {
+    const t = clamp01((n - a) / (b - a))
+    return t * t * (3 - 2 * t)
+  }
+  switch (sheet.pattern) {
+    case 'cloud':
+      return smooth(0.33, 0.67, gnoise(u, v))
+    case 'ribbon':
+      return smooth(0.3, 0.75, Math.sin(6.2831853 * band + 3 * gnoise(u, v)))
+    case 'flow':
+      return smooth(0.4, 0.6, gnoise(u * 0.35, band * 2.7))
+    case 'wispy':
+      return 0.8 * smooth(0.52, 0.72, gnoise(u * 0.52, band * 5))
+    default:
+      return 0
+  }
+}
+
+/** Approximate front reflections in linear light. Scales are aesthetic, not spectral data. */
+export function finishLight(
+  finish: SheetAppearance['finish'],
+  x: number,
+  y: number,
+  slope: number,
+): Rgb {
+  if (finish === 'iridescent') {
+    const phase = 12 * gnoise(x * 0.012, y * 0.012) + 5 * slope
+    const channel = (shift: number) => 0.045 * (1 + Math.cos(phase + shift))
+    return { r: channel(0), g: channel(2.094), b: channel(4.189) }
+  }
+  const value =
+    finish === 'satin'
+      ? 0.035
+      : finish === 'aventurine' && hash(Math.floor(x * 2), Math.floor(y * 2)) > 0.986
+        ? 0.35
+        : 0
+  return { r: value, g: value, b: value }
 }

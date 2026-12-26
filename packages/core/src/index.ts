@@ -186,6 +186,11 @@ export {
 } from './svg'
 export {
   DEFAULT_BACKLIGHT,
+  FINISH_KIND,
+  PATTERN_KIND,
+  finishLight,
+  pigmentMix,
+  type SheetAppearance,
   REFERENCE_THICKNESS_MM,
   TEXTURE_KIND,
   TRANSMISSION,

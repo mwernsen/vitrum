@@ -114,7 +114,7 @@
                 class:empty={!group.color}
               ></span>
               <span class="code">{group.code}</span>
-              <span class="gname" title={group.name}>{group.name}</span>
+              <span class="gname" title={group.name}>{group.name} {group.sku ?? ''}</span>
               <span class="gcount">{group.count}</span>
             </div>
             <div class="rows" role="table">
@@ -186,7 +186,9 @@
             onmouseenter={() => onHighlight(item.pieceIds)}
             onmouseleave={onClearHighlight}
           >
-            <span class="lname"><span class="code">{item.code}</span> {item.name}</span>
+            <span class="lname"
+              ><span class="code">{item.code}</span> {item.name} {item.sku ?? ''}</span
+            >
             <span class="lvalue">
               {formatAreaLarge(item.buyAreaMm2, unit)}{#if item.sheet}
                 · {item.sheet.sheetsNeeded} sheet{item.sheet.sheetsNeeded === 1 ? '' : 's'} at {formatLength(

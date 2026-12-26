@@ -1,5 +1,9 @@
 <script lang="ts">
   import {
+    pigmentMix,
+    finishLight,
+    surfaceParams,
+    surfaceNormal,
     DEFAULT_BACKLIGHT,
     hexToRgb,
     litColor,
@@ -19,7 +23,17 @@
    */
   interface Props {
     /** The glass to preview — read reactively, so it tracks an editor draft as the user types. */
-    glass: Pick<Glass, 'color' | 'transparency' | 'texture' | 'swatch'>
+    glass: Pick<
+      Glass,
+      | 'color'
+      | 'transparency'
+      | 'texture'
+      | 'swatch'
+      | 'pattern'
+      | 'accentColor'
+      | 'grainMm'
+      | 'finish'
+    >
     /** Side of the square preview in CSS px. */
     size?: number
   }
@@ -65,15 +79,28 @@
     if (!ctx) return // jsdom: nothing to draw on, and nothing to assert about pixels.
 
     const lit = litColor(hexToRgb(color), transmission(transparency), DEFAULT_BACKLIGHT)
+    const accent = glass.accentColor
+      ? litColor(hexToRgb(glass.accentColor), transmission(transparency), DEFAULT_BACKLIGHT)
+      : lit
+    const relief = surfaceParams(texture, transparency).reliefMm
     const image = ctx.createImageData(px, px)
     const mmPerPx = SPAN_MM / px
     for (let y = 0; y < px; y++) {
       for (let x = 0; x < px; x++) {
         const m = textureModulation(texture, x * mmPerPx, y * mmPerPx)
+        const wx = x * mmPerPx,
+          wy = y * mmPerPx
+        const t = pigmentMix(glass, wx, wy)
+        const n = glass.finish === 'iridescent' ? surfaceNormal(texture, wx, wy, relief, 0.1) : null
+        const shine = finishLight(glass.finish, wx, wy, n ? n.x + n.y : 0)
+        const channel = (k: 'r' | 'g' | 'b') =>
+          clampByte(
+            (((1 - t) * lit[k] ** 2.2 + t * accent[k] ** 2.2) * m ** 2.2 + shine[k]) ** (1 / 2.2),
+          )
         const i = (y * px + x) * 4
-        image.data[i] = clampByte(lit.r * m)
-        image.data[i + 1] = clampByte(lit.g * m)
-        image.data[i + 2] = clampByte(lit.b * m)
+        image.data[i] = channel('r')
+        image.data[i + 1] = channel('g')
+        image.data[i + 2] = channel('b')
         image.data[i + 3] = 255
       }
     }

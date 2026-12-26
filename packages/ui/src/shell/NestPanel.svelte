@@ -5,7 +5,7 @@
 
   import Button from '../components/Button.svelte'
   import Select from '../components/Select.svelte'
-  import type { NestController } from '../nest/controller.svelte'
+  import { defaultRotationFor, type NestController } from '../nest/controller.svelte'
 
   interface Props {
     /** The sheet-nesting controller (F-057). */
@@ -51,7 +51,11 @@
   const glassColor = (id: GlassId): string => glasses[id]?.color ?? '#cccccc'
   /** Streaky glass has a direction to preserve — the reason its rotation is constrained. */
   const grainNote = (id: GlassId): string =>
-    glasses[id]?.texture === 'streaky' ? 'streaky — keep grain' : 'no grain'
+    glasses[id]?.texture === 'streaky'
+      ? 'streaky — keep grain'
+      : defaultRotationFor(glasses[id]) === 'flip'
+        ? 'directional — keep grain'
+        : 'no grain'
 
   const pct = (u: number): string => `${Math.round(u * 100)}%`
   const dims = (s: NestSheetSize): string =>

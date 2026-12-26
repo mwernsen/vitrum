@@ -104,6 +104,7 @@ export interface CutListGroup {
   readonly name: string
   readonly color?: string
   readonly manufacturer?: string
+  readonly sku?: string
   readonly rows: readonly CutListRow[]
   readonly count: number
   /** Sum of the pieces' cut-contour areas (mm²). */
@@ -130,6 +131,7 @@ export interface GlassBomItem {
   readonly name: string
   readonly color?: string
   readonly manufacturer?: string
+  readonly sku?: string
   readonly count: number
   readonly netAreaMm2: number
   readonly buyAreaMm2: number

@@ -64,6 +64,14 @@
   function sameMaterial(a: Glass, b: Glass): boolean {
     return (
       a.name === b.name &&
+      a.manufacturer === b.manufacturer &&
+      a.sku === b.sku &&
+      a.pattern === b.pattern &&
+      a.accentColor === b.accentColor &&
+      a.grainMm === b.grainMm &&
+      a.finish === b.finish &&
+      a.thicknessMm === b.thicknessMm &&
+      a.swatch === b.swatch &&
       a.color === b.color &&
       a.transparency === b.transparency &&
       a.texture === b.texture
@@ -133,8 +141,7 @@
     onAddToProject={execute ? addToProject : undefined}
     onImport={() => void glassLibrary.importLibrary()}
     onExport={() => void glassLibrary.exportLibrary()}
-    onSelect={(glass) =>
-      onSelect(glass, glassLibrary.glasses.includes(glass) ? 'library' : 'project')}
+    onSelect={(glass) => onSelect(glass, projectGlasses.includes(glass) ? 'project' : 'library')}
     selectedId={assignments.selectedGlassId}
   />
 </div>

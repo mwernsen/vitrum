@@ -95,6 +95,7 @@
         bbox: piece.bbox,
         color: glass?.color ?? UNASSIGNED_GLASS.color,
         transparency: glass?.transparency ?? UNASSIGNED_GLASS.transparency,
+        appearance: glass,
         texture: glass?.texture ?? UNASSIGNED_GLASS.texture,
         thicknessMm: glass?.thicknessMm ?? UNASSIGNED_GLASS.thicknessMm,
         textureTransform: textureTransformFor(piece) ?? IDENTITY_TEXTURE,

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { collectionOptions, collectionGlasses, chip } from './catalogs'
+  let collection = $state('')
+  const supplier = $derived(collection !== '')
   import { filterGlasses, type Glass, type HueBucket, type TextureTag } from '@vitrum/model'
   import type { TransparencyClass } from '@vitrum/model'
 
@@ -37,7 +40,8 @@
   let texture = $state<TextureTag | ''>('')
 
   const filter = $derived(toGlassFilter({ query, hue, transparency, texture }))
-  const shown = $derived(filterGlasses(controller.glasses, filter))
+  const source = $derived(collectionGlasses(collection, controller.glasses))
+  const shown = $derived(filterGlasses(source, filter))
 
   // Editor + delete-confirmation state.
   let editorOpen = $state(false)
@@ -50,12 +54,13 @@
   }
 
   function openEdit(glass: Glass): void {
-    editing = glass
+    editing = supplier ? { ...glass, id: controller.newId() } : glass
     editorOpen = true
   }
 
   function onSave(glass: Glass): void {
     void controller.upsert(glass)
+    collection = ''
     editorOpen = false
   }
 
@@ -77,7 +82,7 @@
 
   function swatchStyle(glass: Glass): string {
     if (glass.swatch) return `background-image: url(${glass.swatch}); background-size: cover;`
-    return `background-color: ${glass.color};`
+    return chip(glass)
   }
 
   function cap(s: string): string {
@@ -108,6 +113,16 @@
   <div class="facets" aria-label="Filter glass">
     <Select
       size="sm"
+      label="Collection"
+      options={collectionOptions}
+      value={collection}
+      onchange={(v) => (collection = v)}
+    />
+    {#if supplier}<small>Estimated colours, textures and sizes. Check a physical sample.</small
+      >{/if}
+
+    <Select
+      size="sm"
       label="Hue"
       options={HUE_OPTIONS}
       value={hue}
@@ -127,13 +142,11 @@
       value={texture}
       onchange={(v) => (texture = v as TextureTag | '')}
     />
-    <span class="count" data-testid="glass-home-count"
-      >{shown.length} of {controller.glasses.length}</span
-    >
+    <span class="count" data-testid="glass-home-count">{shown.length} of {source.length}</span>
   </div>
 
   {#if shown.length === 0}
-    {#if controller.glasses.length === 0}
+    {#if source.length === 0}
       <p class="note" data-testid="glass-home-empty">Your glass library is empty.</p>
     {:else}
       <p class="note" data-testid="glass-home-no-matches">No glass matches these filters.</p>
@@ -148,7 +161,7 @@
           <button
             class="card"
             type="button"
-            aria-label={glass.name}
+            aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
             onclick={() => openEdit(glass)}
           >
             <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
@@ -175,10 +188,10 @@
   open={editorOpen}
   glass={editing}
   newId={() => controller.newId()}
-  scopeLabel="Library glass"
+  scopeLabel={supplier ? 'Save a library copy' : 'Library glass'}
   {onSave}
-  onDelete={editing ? requestDelete : undefined}
-  onDuplicate={editing ? onDuplicate : undefined}
+  onDelete={editing && !supplier ? requestDelete : undefined}
+  onDuplicate={editing && !supplier ? onDuplicate : undefined}
   onClose={() => (editorOpen = false)}
 />
 

@@ -169,11 +169,15 @@ function drawGlassSection(
     bold: true,
   })
   const maker = group.manufacturer ? ` · ${group.manufacturer}` : ''
-  flow.page.text(vec2(MARGIN + 18, y + 3.5), `${group.name}${maker}`, {
-    sizePt: BODY,
-    color: INK,
-    align: 'left',
-  })
+  flow.page.text(
+    vec2(MARGIN + 18, y + 3.5),
+    [group.sku, group.name + maker].filter(Boolean).join(' · '),
+    {
+      sizePt: BODY,
+      color: INK,
+      align: 'left',
+    },
+  )
   flow.page.text(vec2(MARGIN + contentW, y + 3.5), `${group.count} pieces`, {
     sizePt: SMALL,
     color: MUTED,
@@ -351,7 +355,7 @@ function drawBom(flow: Flow, report: BomReport, unit: LengthUnit, contentW: numb
 }
 
 function drawGlassBomRow(flow: Flow, item: GlassBomItem, unit: LengthUnit, contentW: number): void {
-  flow.ensure(LINE)
+  flow.ensure(item.sku ? LINE * 2 : LINE)
   const y = flow.y
   if (item.color) {
     flow.page.rect(
@@ -364,13 +368,21 @@ function drawGlassBomRow(flow: Flow, item: GlassBomItem, unit: LengthUnit, conte
     color: INK,
     align: 'left',
   })
+  if (item.sku) {
+    flow.advance(LINE)
+    flow.page.text(vec2(MARGIN + 6, flow.y + 3), item.sku, {
+      sizePt: SMALL,
+      color: MUTED,
+      align: 'left',
+    })
+  }
   const parts: string[] = [formatAreaLarge(item.buyAreaMm2, unit)]
   if (item.sheet)
     parts.push(
       `${item.sheet.sheetsNeeded} sheet(s) ${formatLength(item.sheet.widthMm, unit)}×${formatLength(item.sheet.heightMm, unit)}`,
     )
   if (item.cost !== undefined) parts.push(`${round(item.cost)}`)
-  flow.page.text(vec2(MARGIN + contentW, y + 3), parts.join(' · '), {
+  flow.page.text(vec2(MARGIN + contentW, flow.y + 3), parts.join(' · '), {
     sizePt: SMALL,
     color: INK,
     align: 'right',

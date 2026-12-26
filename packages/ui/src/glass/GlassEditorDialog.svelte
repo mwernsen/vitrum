@@ -72,7 +72,11 @@
     return Number.isFinite(n) ? n : null
   }
 
-  function setNumberField(field: 'thicknessMm' | 'pricePerM2', text: string, min = 0): void {
+  function setNumberField(
+    field: 'grainMm' | 'thicknessMm' | 'pricePerM2',
+    text: string,
+    min = 0,
+  ): void {
     const v = num(text)
     if (v === null || v < min) {
       if (field === 'pricePerM2' && text.trim() === '') draft = { ...draft, pricePerM2: undefined }
@@ -181,6 +185,48 @@
       </div>
     </div>
 
+    <div class="row">
+      <Select
+        label="Pigment pattern"
+        options={[
+          { value: '', label: 'Solid' },
+          ...['wispy', 'flow', 'cloud', 'ribbon'].map((value) => ({ value, label: value })),
+        ]}
+        value={draft.pattern ?? ''}
+        onchange={(v) =>
+          (draft = {
+            ...draft,
+            pattern: (v || undefined) as Glass['pattern'],
+            accentColor: v ? (draft.accentColor ?? '#ffffff') : undefined,
+            grainMm: v ? (draft.grainMm ?? 36) : undefined,
+          })}
+      />
+      <Select
+        label="Finish"
+        options={[
+          { value: '', label: 'Standard' },
+          ...['iridescent', 'satin', 'aventurine'].map((value) => ({ value, label: value })),
+        ]}
+        value={draft.finish ?? ''}
+        onchange={(v) => (draft = { ...draft, finish: (v || undefined) as Glass['finish'] })}
+      />
+    </div>
+    {#if draft.pattern}
+      <div class="row">
+        <label
+          >Second colour <input
+            type="color"
+            value={draft.accentColor ?? '#ffffff'}
+            oninput={(e) => (draft = { ...draft, accentColor: e.currentTarget.value })}
+          /></label
+        >
+        <Input
+          label="Grain (mm)"
+          value={String(draft.grainMm ?? 36)}
+          onchange={(v) => setNumberField('grainMm', v, 1)}
+        />
+      </div>
+    {/if}
     <p class="section">Commercial</p>
     <div class="row">
       <Input
