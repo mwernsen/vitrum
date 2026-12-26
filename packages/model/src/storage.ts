@@ -41,6 +41,8 @@ export interface StoragePort {
   /** Read the crash-recovery snapshot, or null if none exists. */
   readAutosave(): Promise<Uint8Array | null>
 
-  /** Remove the crash-recovery snapshot (after a clean save or clean exit). */
+  /** Preserve an unreadable snapshot separately before resuming normal work. */
+  archiveAutosave?(): Promise<string>
+  /** Remove the crash-recovery snapshot after save or explicit discard. */
   clearAutosave(): Promise<void>
 }

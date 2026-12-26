@@ -79,3 +79,14 @@ describe('ReadinessMeter — the collapsed strip (F-020/023/030/040)', () => {
     expect(screen.getByText('Fix')).toBeInTheDocument()
   })
 })
+
+it('does not ask the maker to fix a normal weight reading', async () => {
+  await open({ pieceCount: 4, checksRun: true, infoCount: 1 })
+  expect(screen.getByTestId('readiness-meter')).toHaveTextContent('4 / 4')
+  expect(screen.queryByText('Fix')).toBeNull()
+})
+it('reports open geometry beside a closed piece', async () => {
+  await open({ pieceCount: 1, checksRun: true, geometryIssues: 1 })
+  expect(screen.getByTestId('readiness-meter')).toHaveTextContent('3 / 4')
+  expect(screen.getByText('Geometry closes').parentElement).toHaveTextContent('1 network issue')
+})

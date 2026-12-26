@@ -71,7 +71,23 @@ function sameSheet(a: NestSheetSize, b: SheetSize): boolean {
  * `Project.nesting` is, so the same document + seed always re-nests identically (FR-3).
  */
 export class NestController {
-  result = $state<NestResult | null>(null)
+  #completed = $state.raw<{ key: string; layout: NestResult } | null>(null)
+  // Recompute only when a reactive input changes. Include geometry, material,
+  // numbering and resolved stock, even if an edit happened outside this panel.
+  #currentKey = $derived(JSON.stringify(this.buildInput()))
+  stale = $derived(this.#completed !== null && this.#completed.key !== this.#currentKey)
+  result = $derived(this.stale ? null : (this.#completed?.layout ?? null))
+  counts = $derived.by(() => {
+    const pieces = this.#deps.getPieces()
+    const assigned = pieces.filter((p) => this.#deps.glassFor(p) !== undefined).length
+    const unplaced = this.result?.glasses.reduce((n, g) => n + g.unplaced.length, 0) ?? 0
+    return {
+      assigned,
+      excluded: pieces.length - assigned,
+      unplaced,
+      placed: this.result ? assigned - unplaced : 0,
+    }
+  })
   running = $state(false)
   progress = $state<NestProgress | null>(null)
   error = $state<string | null>(null)
@@ -151,6 +167,7 @@ export class NestController {
   /** Run the nester against the current document state. Supersedes any in-flight run. */
   async run(): Promise<void> {
     const input = this.buildInput()
+    const key = JSON.stringify(input)
     const token = ++this.#runToken
     this.running = true
     this.error = null
@@ -160,7 +177,11 @@ export class NestController {
         if (token === this.#runToken) this.progress = p
       })
       if (token !== this.#runToken) return // superseded
-      this.result = result
+      if (key !== JSON.stringify(this.buildInput())) {
+        this.error = 'Panel changed while nesting. Run again for the current layout.'
+        return
+      }
+      this.#completed = { key, layout: result }
       this.hasRun = true
     } catch (err) {
       if (token !== this.#runToken) return // cancelled/superseded

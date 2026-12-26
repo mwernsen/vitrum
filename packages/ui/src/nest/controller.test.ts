@@ -49,7 +49,7 @@ function setup(pieces: { piece: Piece; glass: string | undefined; label?: string
     labelFor: (p) => labelByPieceId.get(p.id),
     runner: new SyncNestRunner(),
   })
-  return { ctrl, nest }
+  return { ctrl, nest, glassByPieceId }
 }
 
 describe('nesting default resolvers (F-057)', () => {
@@ -122,4 +122,28 @@ describe('NestController (F-057)', () => {
     const { nest } = setup([{ piece: makePiece('a', square(40)), glass: undefined }])
     expect(nest.canNest).toBe(false)
   })
+})
+
+it('hides obsolete stock totals until rerun and reconciles exclusions', async () => {
+  const { nest } = setup([
+    { piece: makePiece('a', square(40)), glass: 'g1' },
+    { piece: makePiece('b', square(10)), glass: undefined },
+  ])
+  await nest.run()
+  expect(nest.counts).toEqual({ assigned: 1, excluded: 1, placed: 1, unplaced: 0 })
+  nest.setGlassSheet('g1' as Glass['id'], { widthMm: 20, heightMm: 20 })
+  expect(nest.stale).toBe(true)
+  expect(nest.result).toBeNull()
+  await nest.run()
+  expect(nest.stale).toBe(false)
+  expect(nest.counts.unplaced).toBe(1)
+})
+
+it('rejects a result if an assignment changes in flight', async () => {
+  const { nest, glassByPieceId } = setup([{ piece: makePiece('a', square(40)), glass: 'g1' }])
+  const pending = nest.run()
+  glassByPieceId.set('a' as Piece['id'], 'g2')
+  await pending
+  expect(nest.result).toBeNull()
+  expect(nest.error).toContain('changed')
 })

@@ -38,11 +38,16 @@ import type {
   Segment,
 } from '@vitrum/model'
 
-import { SvelteMap } from 'svelte/reactivity'
+import { SvelteDate, SvelteMap } from 'svelte/reactivity'
 
 import { stressScene } from '../canvas/scene'
 
 import type { AppHost, MenuAction } from './host'
+
+interface AssetPort {
+  collectAssets(): ReadonlyMap<AssetId, ReferenceAsset>
+  loadAssets(assets: ReadonlyMap<AssetId, ReferenceAsset>): void
+}
 
 /**
  * The reactive bridge between the UI and the framework-free `DocumentStore` (F-002). It
@@ -57,6 +62,13 @@ export class DocumentController {
   readonly #autosaver: Autosaver
   readonly #detector = new PieceDetector()
   readonly #cutCache = new CutContourCache()
+  #session = 0
+  #saving: Promise<void> | undefined
+  #retryAs = false
+  recovered = $state(false)
+  saveError = $state<string | null>(null)
+  recoveryError = $state<string | null>(null)
+  lastSaved = $state<Date | null>(null)
   #offMenu: (() => void) | undefined
 
   doc = $state<Project>(createEmptyProject())
@@ -82,11 +94,30 @@ export class DocumentController {
   /**
    * How the reference-image feature (F-051) contributes its embedded image blobs to the `.vitrum`
    * zip. `collectAssets` gathers the bytes for every layer at save/autosave time; `loadAssets`
-   * hands back the bytes read from a file on open/recover. Both default to empty so a build without
-   * the reference feature (or a test) still saves and loads a document with no images.
+   * hands back the bytes read from a file on open/recover. Library and startup recovery
+   * load files before the editor mounts, so retain those bytes until it attaches.
    */
-  collectAssets: () => ReadonlyMap<AssetId, ReferenceAsset> = () => new SvelteMap()
-  loadAssets: (assets: ReadonlyMap<AssetId, ReferenceAsset>) => void = () => {}
+  #pendingAssets: ReadonlyMap<AssetId, ReferenceAsset> = new SvelteMap()
+  #assets: AssetPort | undefined
+
+  attachAssets(port: AssetPort): () => void {
+    port.loadAssets(this.#pendingAssets)
+    this.#pendingAssets = new SvelteMap()
+    this.#assets = port
+    return () => {
+      this.#pendingAssets = port.collectAssets()
+      this.#assets = undefined
+    }
+  }
+
+  collectAssets() {
+    return this.#assets?.collectAssets() ?? this.#pendingAssets
+  }
+
+  loadAssets(assets: ReadonlyMap<AssetId, ReferenceAsset>) {
+    if (this.#assets) this.#assets.loadAssets(assets)
+    else this.#pendingAssets = assets
+  }
 
   /**
    * What the "New" command does (F-058 FR-3). The shell sets it to open the new-panel dialog, so
@@ -139,7 +170,13 @@ export class DocumentController {
         clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
       },
       serialize: (doc) => packDocument(doc, this.collectAssets()),
-      write: (contents) => host.storage.writeAutosave(contents),
+      write: async (contents) => {
+        await host.storage.writeAutosave(contents)
+        this.recoveryError = null
+      },
+      onError: () => {
+        this.recoveryError = 'Automatic recovery failed. Save a copy now.'
+      },
     })
     this.#autosaver.start()
 
@@ -225,7 +262,7 @@ export class DocumentController {
   openCopyProject = (project: Project): void => {
     this.#detector.reset()
     this.#cutCache.reset()
-    this.#store.load(project)
+    this.#replace(project)
     this.currentPath = null
     this.readOnly = false
   }
@@ -238,10 +275,10 @@ export class DocumentController {
   editCopy = async (): Promise<void> => {
     this.#detector.reset()
     this.#cutCache.reset()
-    this.#store.load(editableCopy(this.#store.document))
+    this.#replace(editableCopy(this.#store.document))
     this.currentPath = null
     this.readOnly = false
-    await this.#host.storage.clearAutosave()
+    await this.#clearRecovery()
   }
 
   /**
@@ -277,19 +314,13 @@ export class DocumentController {
   loadStressScene = (count = 5000): void => {
     this.#detector.reset()
     this.#cutCache.reset()
-    this.#store.load(stressScene(count))
+    this.#replace(stressScene(count))
     this.currentPath = null
     this.readOnly = false
   }
 
   newDocument = async (): Promise<void> => {
-    if (!(await this.#confirmDiscard())) return
-    this.#detector.reset()
-    this.#cutCache.reset()
-    this.#store.load(createEmptyProject())
-    this.currentPath = null
-    this.readOnly = false
-    await this.#host.storage.clearAutosave()
+    await this.leaveEditor()
   }
 
   /** Open a file through the native dialog. Resolves false when cancelled (F-058 needs to know). */
@@ -298,15 +329,9 @@ export class DocumentController {
     const file = await this.#host.storage.openFile()
     if (!file) return false
     this.#load(file.path, file.contents)
-    await this.#host.storage.clearAutosave()
+    await this.#clearRecovery()
     return true
   }
-
-  /**
-   * Ask about unsaved changes, if there are any (F-058). Exposed so the shell can guard leaving the
-   * editor for the launch screen with the same prompt open/new use (FR-5). True ⇒ go ahead.
-   */
-  confirmDiscardIfDirty = (): Promise<boolean> => this.#confirmDiscard()
 
   /**
    * Open a `.vitrum` file by path, with no dialog — how the panel library opens an entry, how a file
@@ -343,10 +368,10 @@ export class DocumentController {
     if (!(await this.#confirmDiscard())) return false
     this.#detector.reset()
     this.#cutCache.reset()
-    this.#store.load(createPanelProject(spec))
+    this.#replace(createPanelProject(spec))
     this.currentPath = null
     this.readOnly = false
-    await this.#host.storage.clearAutosave()
+    await this.#clearRecovery()
     return true
   }
 
@@ -357,7 +382,7 @@ export class DocumentController {
     } catch {
       return false
     }
-    await this.#host.storage.clearAutosave()
+    await this.#clearRecovery()
     return true
   }
 
@@ -366,32 +391,80 @@ export class DocumentController {
     this.#detector.reset()
     this.#cutCache.reset()
     this.loadAssets(assets)
-    this.#store.load(project)
+    this.#replace(project)
     this.currentPath = path
     this.readOnly = isReadOnly(project)
   }
 
-  /** Silent save in place (Cmd-S); falls back to Save-As for a document with no path. */
-  save = async (): Promise<void> => {
-    if (this.currentPath === null) {
-      await this.saveAs()
-      return
-    }
-    this.onBeforeSave?.()
-    await this.#host.storage.saveFile(this.currentPath, this.#packFile())
-    this.#store.markSaved()
-    await this.#host.storage.clearAutosave()
-    this.onSaved?.(this.currentPath)
+  #replace(project: Project, recovered = false): void {
+    this.#session++
+    this.recovered = recovered
+    this.saveError = null
+    this.lastSaved = null
+    this.#store.load(project, { recovered })
   }
 
-  saveAs = async (): Promise<void> => {
-    this.onBeforeSave?.()
-    const path = await this.#host.storage.saveFileAs(this.#suggestedName(), this.#packFile())
-    if (path === null) return
-    this.currentPath = path
-    this.#store.markSaved()
-    await this.#host.storage.clearAutosave()
-    this.onSaved?.(path)
+  async #clearRecovery(): Promise<void> {
+    try {
+      await this.#host.storage.clearAutosave()
+      this.recoveryError = null
+    } catch {
+      this.recoveryError = 'Could not clear recovery. An older copy may appear on restart.'
+    }
+  }
+
+  /** Returning to the library must retire the discarded editor session too. */
+  leaveEditor = async (): Promise<boolean> => {
+    if (!(await this.#confirmDiscard())) return false
+    this.#detector.reset()
+    this.#cutCache.reset()
+    this.loadAssets(new SvelteMap())
+    this.#replace(createEmptyProject())
+    this.currentPath = null
+    this.readOnly = false
+    await this.#clearRecovery()
+    return true
+  }
+
+  save = (): Promise<void> => this.#enqueueSave(false)
+  saveAs = (): Promise<void> => this.#enqueueSave(true)
+
+  retrySave = (): Promise<void> => this.#enqueueSave(this.#retryAs)
+
+  #enqueueSave(as: boolean): Promise<void> {
+    const session = this.#session
+    const run = async () => {
+      if (session !== this.#session) return
+      try {
+        this.onBeforeSave?.()
+        // Project values are immutable. Identity changes on edits, undo and redo.
+        const snapshot = this.#store.document
+        const bytes = this.#packFile()
+        let path = this.currentPath
+        if (as || path === null)
+          path = await this.#host.storage.saveFileAs(this.#suggestedName(), bytes)
+        else await this.#host.storage.saveFile(path, bytes)
+        if (!path || session !== this.#session) return
+        this.currentPath = path
+        this.lastSaved = new SvelteDate()
+        this.saveError = null
+        this.recovered = false
+        if (this.#store.document !== snapshot) return
+        this.#store.markSaved()
+        this.onSaved?.(path)
+        await this.#clearRecovery()
+      } catch (error) {
+        if (session === this.#session) {
+          this.#retryAs = as
+          this.saveError = error instanceof Error ? error.message : String(error)
+        }
+      }
+    }
+    const task = this.#saving ? this.#saving.then(run) : run()
+    this.#saving = task
+    return task.finally(() => {
+      if (this.#saving === task) this.#saving = undefined
+    })
   }
 
   /** Restore an autosave snapshot after a crash. The result is treated as unsaved. */
@@ -400,7 +473,7 @@ export class DocumentController {
     this.#cutCache.reset()
     const { project, assets } = unpackDocument(contents)
     this.loadAssets(assets)
-    this.#store.load(project)
+    this.#replace(project, true)
     this.currentPath = null
     this.readOnly = isReadOnly(project)
   }

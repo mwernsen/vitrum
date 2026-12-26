@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
@@ -12,6 +12,10 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 
+import { recoveryQueue, replaceFile } from './files'
+
+const queueRecovery = recoveryQueue()
+const clearRecovery = () => queueRecovery(() => rm(autosavePath(), { force: true }))
 const FILE_FILTERS = [{ name: 'Vitrum design', extensions: ['vitrum'] }]
 
 /** Resolve a path inside the bundled resources folder (works in dev and packaged). */
@@ -116,9 +120,10 @@ app.on('open-file', (event, path) => {
 
 // Unsaved-changes state, reported by the renderer, used to guard window close (F-002).
 let documentDirty = false
-let allowClose = false
 
 function createWindow(): BrowserWindow {
+  let allowClose = false
+  documentDirty = false
   const icon = nativeImage.createFromPath(resourcePath('icon.png'))
 
   const window = new BrowserWindow({
@@ -152,8 +157,16 @@ function createWindow(): BrowserWindow {
         message: 'Discard unsaved changes?',
         detail: 'Your document has changes that have not been saved.',
       })
-      .then(({ response }) => {
+      .then(async ({ response }) => {
         if (response === 0) {
+          try {
+            await clearRecovery()
+          } catch {
+            dialog.showErrorBox(
+              'Could not discard recovery file',
+              'The recovery copy may appear again on next launch.',
+            )
+          }
           allowClose = true
           window.close()
         }
@@ -259,7 +272,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('storage:save', async (_event, path: string, contents: Uint8Array) => {
-    await writeFile(path, Buffer.from(contents))
+    await replaceFile(path, contents)
   })
 
   // Read an already-known path with no dialog (F-058): a library entry, a launch argument, a drop.
@@ -357,7 +370,7 @@ function registerIpc(): void {
   ipcMain.handle('storage:saveAs', async (_event, suggestedName: string, contents: Uint8Array) => {
     const forced = process.env['VITRUM_SAVE_AS_PATH']
     if (forced) {
-      await writeFile(forced, Buffer.from(contents))
+      await replaceFile(forced, contents)
       return forced
     }
     const result = await dialog.showSaveDialog({
@@ -365,24 +378,31 @@ function registerIpc(): void {
       filters: FILE_FILTERS,
     })
     if (result.canceled || !result.filePath) return null
-    await writeFile(result.filePath, Buffer.from(contents))
+    await replaceFile(result.filePath, contents)
     return result.filePath
   })
 
   ipcMain.handle('autosave:write', async (_event, contents: Uint8Array) => {
-    await writeFile(autosavePath(), Buffer.from(contents))
+    await queueRecovery(() => replaceFile(autosavePath(), contents))
   })
 
   ipcMain.handle('autosave:read', async () => {
     try {
       return new Uint8Array(await readFile(autosavePath()))
-    } catch {
-      return null
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
     }
   })
 
+  ipcMain.handle('autosave:archive', async () => {
+    const backup = autosavePath() + '.' + Date.now() + '.bak'
+    await queueRecovery(() => rename(autosavePath(), backup))
+    return backup
+  })
+
   ipcMain.handle('autosave:clear', async () => {
-    await rm(autosavePath(), { force: true })
+    await clearRecovery()
   })
 
   ipcMain.handle('glassLib:load', async () => {

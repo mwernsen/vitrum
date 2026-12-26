@@ -42,6 +42,7 @@ function input(overrides: Partial<PrintSceneInput> = {}): PrintSceneInput {
     pieces: [p],
     cutContours: [
       {
+        pieceId: 'P1',
         ring: [vec2(5, 5), vec2(95, 5), vec2(95, 95)],
         holeRings: [],
         degenerate: false,
@@ -83,8 +84,10 @@ describe('buildPrintScene', () => {
   it('expands cut contours (outer + holes) into flat rings', () => {
     const scene = buildPrintScene(
       input({
+        pieces: [{ ...piece('P1'), holeRings: [[vec2(3, 3), vec2(5, 3), vec2(5, 5)]] }],
         cutContours: [
           {
+            pieceId: 'P1',
             ring: [vec2(0, 0), vec2(10, 0), vec2(10, 10)],
             holeRings: [[vec2(3, 3), vec2(5, 3), vec2(5, 5)]],
             degenerate: false,

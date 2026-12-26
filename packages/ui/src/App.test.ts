@@ -22,3 +22,14 @@ describe('App', () => {
     expect(screen.getByTestId('readiness-meter')).toHaveTextContent('0 / 4')
   })
 })
+
+it('archives malformed recovery data and starts the library', async () => {
+  const { createFakeHost } = await import('./document/fakeHost')
+  const host = createFakeHost()
+  host.autosave = new Uint8Array([1, 2, 3])
+  host.recoverAnswer = true
+  host.storage.archiveAutosave = async () => '/tmp/preserved.bak'
+  render(App, { host: { ...host, launchScreen: true } })
+  expect(await screen.findByText(/preserved.bak/)).toBeInTheDocument()
+  expect(screen.getByTestId('library-empty')).toBeInTheDocument()
+})

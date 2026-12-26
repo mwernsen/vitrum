@@ -150,3 +150,10 @@ describe('buildDxf', () => {
     expect(buildDxf(shuffled, OPTS)).toBe(a)
   })
 })
+
+it('never emits a design outline as a missing CUT contour', () => {
+  const source = scene()
+  const invalid = { ...source, pieces: source.pieces.map((p) => ({ ...p, cutRing: undefined })) }
+  expect(() => buildDxf(invalid, OPTS)).toThrow(/Invalid cut contour/)
+  expect(() => buildDxf(invalid, { ...OPTS, includeCut: false })).not.toThrow()
+})

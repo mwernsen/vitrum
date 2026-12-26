@@ -98,13 +98,13 @@ export class DocumentStore {
 
   /**
    * Replace the whole document (used after loading a file or discarding to a fresh one).
-   * History is cleared — you cannot undo across a load — and the document is marked clean.
+   * History is cleared — you cannot undo across a load — and only recovered snapshots start dirty.
    */
-  load(doc: Project): void {
+  load(doc: Project, { recovered = false } = {}): void {
     this.#doc = doc
     this.#undo = []
     this.#redo = []
-    this.#dirty = false
+    this.#dirty = recovered
     this.#notify()
   }
 

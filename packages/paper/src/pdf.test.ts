@@ -15,7 +15,10 @@ const scene: PrintScene = {
     { points: [vec2(0, 250), vec2(400, 250)], role: 'lead', widthMm: 1.2 },
     { points: [vec2(200, 0), vec2(200, 500)], role: 'border', widthMm: 3 },
   ],
-  cutLines: [[vec2(20, 20), vec2(120, 20), vec2(120, 120), vec2(20, 120)]],
+  cutLines: [
+    [vec2(21, 21), vec2(179, 21), vec2(179, 179), vec2(21, 179)],
+    [vec2(79, 79), vec2(121, 79), vec2(121, 121), vec2(79, 121)],
+  ],
   pieces: [
     {
       ring: [vec2(20, 20), vec2(180, 20), vec2(180, 180), vec2(20, 180)],

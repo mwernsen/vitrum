@@ -4,7 +4,7 @@
   import type { DockSection } from './dock'
 
   interface Props {
-    /** Detected pieces (F-020). Geometry is "complete" once at least one piece closes. */
+    /** Detected pieces (F-020). Open and duplicate geometry is accounted for separately. */
     pieceCount?: number
     /** Pieces with no glass assigned (F-023). */
     unassignedCount?: number
@@ -16,6 +16,8 @@
     warningCount?: number
     /** Active info-severity violations (F-030). */
     infoCount?: number
+    geometryIssues?: number
+    checking?: boolean
     /** Pieces with no number yet (F-040). */
     unnumberedCount?: number
     /** Jump to the dock section that clears a step. Absent ⇒ rows are inert. */
@@ -29,13 +31,15 @@
     errorCount = 0,
     warningCount = 0,
     infoCount = 0,
+    geometryIssues = 0,
+    checking = false,
     unnumberedCount = 0,
     onGoTo,
   }: Props = $props()
 
   let open = $state(false)
 
-  const issueCount = $derived(errorCount + warningCount + infoCount)
+  const issueCount = $derived(errorCount + warningCount)
   const painted = $derived(Math.max(0, pieceCount - unassignedCount))
   const numbered = $derived(Math.max(0, pieceCount - unnumberedCount))
 
@@ -46,10 +50,14 @@
   const rows = $derived([
     {
       title: 'Geometry closes',
-      meta: pieceCount === 0 ? 'no closed pieces yet' : `${pieceCount} pieces detected`,
-      done: pieceCount > 0,
+      meta: geometryIssues
+        ? `${geometryIssues} network issue${geometryIssues === 1 ? '' : 's'}`
+        : pieceCount === 0
+          ? 'no closed pieces yet'
+          : `${pieceCount} pieces detected`,
+      done: pieceCount > 0 && geometryIssues === 0,
       action: 'View',
-      section: 'draw' as DockSection,
+      section: (geometryIssues ? 'check' : 'draw') as DockSection,
     },
     {
       title: 'Every piece has glass',
@@ -60,13 +68,17 @@
     },
     {
       title: 'Checks are clear',
-      meta: !checksRun
-        ? 'not run yet'
-        : issueCount === 0
-          ? 'clear'
-          : `${errorCount} errors · ${warningCount} warnings`,
-      done: checksRun && issueCount === 0,
-      action: issueCount > 0 ? 'Fix' : 'View',
+      meta: checking
+        ? 'checking…'
+        : !checksRun
+          ? 'not run yet'
+          : issueCount === 0
+            ? infoCount
+              ? `clear · ${infoCount} informational`
+              : 'clear'
+            : `${errorCount} errors · ${warningCount} warnings`,
+      done: !checking && checksRun && issueCount === 0,
+      action: !checking && issueCount > 0 ? 'Fix' : 'View',
       section: 'check' as DockSection,
     },
     {

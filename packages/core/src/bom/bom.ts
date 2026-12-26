@@ -104,7 +104,7 @@ function toRow(
     widthMm: bbox.max.x - bbox.min.x,
     heightMm: bbox.max.y - bbox.min.y,
     areaMm2: usable ? usable.area : piece.area,
-    degenerate: cut ? cut.degenerate : false,
+    degenerate: !usable,
   }
 }
 

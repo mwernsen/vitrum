@@ -105,11 +105,14 @@
         </span>
         <span role="cell">{row.material}</span>
         <span class="num" role="cell">
-          {formatLength(row.widthMm, unit)} × {formatLength(row.heightMm, unit)}
+          {#if row.degenerate}Unavailable{:else}{formatLength(row.widthMm, unit)} × {formatLength(
+              row.heightMm,
+              unit,
+            )}{/if}
         </span>
-        <span class="num" role="cell">{formatArea(row.areaMm2, unit)}</span>
+        <span class="num" role="cell">{row.degenerate ? '—' : formatArea(row.areaMm2, unit)}</span>
         <span class="note" class:blocking={note?.blocking} role="cell">
-          {#if note}{note.text}{:else if row.degenerate}Too small to inset — check the shape{/if}
+          {#if note}{note.text}{:else if row.degenerate}Invalid cut contour — check the shape{/if}
         </span>
       </div>
     {/each}

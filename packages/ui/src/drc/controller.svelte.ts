@@ -54,6 +54,12 @@ export class DrcController {
   running = $state(false)
   /** False until the first run completes, so the readiness pill can read "not run yet". */
   hasRun = $state(false)
+  /** Shared by the rail, readiness meter, library and output dialog. */
+  summary = $derived({
+    ...this.result.counts,
+    attention: this.result.counts.error + this.result.counts.warning,
+    current: this.hasRun && !this.running,
+  })
   /** The selected violation's key (drives zoom-to and the canvas ring). */
   selectedKey = $state<string | null>(null)
   /** Whether the panel is showing the excluded (waived) tab. */
@@ -92,6 +98,8 @@ export class DrcController {
 
   /** Live mode: (re)schedule a debounced run against the latest input. */
   schedule(input: DrcInput): void {
+    this.#runToken++
+    this.running = true
     this.#pending = input
     if (this.#timer !== undefined) this.#scheduler.clearTimer(this.#timer)
     this.#timer = this.#scheduler.setTimer(() => {

@@ -153,3 +153,13 @@ describe('buildSvg — determinism (FR-4)', () => {
     expect(buildSvg(shuffled, { ...OPTS, flavor: 'cut' })).toBe(a)
   })
 })
+
+it('rejects missing insets for either template layout but allows previews', () => {
+  const source = scene()
+  const invalid = { ...source, pieces: source.pieces.map((p) => ({ ...p, cutRing: undefined })) }
+  for (const cutLayout of ['grid', 'in-place'] as const)
+    expect(() => buildSvg(invalid, { ...OPTS, flavor: 'cut', cutLayout })).toThrow(
+      /Invalid cut contour/,
+    )
+  expect(() => buildSvg(invalid, OPTS)).not.toThrow()
+})
