@@ -3,6 +3,7 @@ import type { BBox, Vec2 } from '@vitrum/geometry'
 import type { Glass, GlassId, Segment } from '@vitrum/model'
 import type { LegendRow, NetworkLine, PrintScene, ScenePiece } from '@vitrum/paper'
 
+import { resolveCuts } from '../export/cuts'
 import { segmentToWorldPoints } from '../canvas/scene'
 
 /**
@@ -41,7 +42,8 @@ export function buildPrintScene(input: PrintSceneInput): PrintScene {
   }))
 
   const cutLines: Vec2[][] = []
-  for (const cut of input.cutContours) {
+  for (const { cut } of resolveCuts(input.pieces, input.cutContours)) {
+    if (!cut) continue
     if (cut.ring.length >= 2) cutLines.push([...cut.ring])
     for (const hole of cut.holeRings) if (hole.length >= 2) cutLines.push([...hole])
   }

@@ -12,11 +12,12 @@
     unit: LengthUnit
     /** True while a nest is running (drives the busy hint on first run). */
     busy: boolean
+    stale?: boolean
     /** Open the cutting list in the bottom drawer, where it gets real width. */
     onCuttingList?: () => void
   }
 
-  let { result, glasses, unit, busy, onCuttingList }: Props = $props()
+  let { result, glasses, unit, busy, stale = false, onCuttingList }: Props = $props()
 
   /** Longest edge of a sheet preview, in px. Every sheet scales to this so they read comparably. */
   const PREVIEW_PX = 260
@@ -115,6 +116,9 @@
       <div class="empty">
         {#if busy}
           <p>Nesting…</p>
+        {:else if stale}
+          <p>Layout out of date</p>
+          <p class="hint">Re-nest to see the current sheet layout.</p>
         {:else}
           <p>Nothing nested yet</p>
           <p class="hint">

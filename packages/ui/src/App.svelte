@@ -3,6 +3,7 @@
   import type { NewPanelSpec } from '@vitrum/model'
   import { onMount } from 'svelte'
 
+  import Button from './components/Button.svelte'
   import { createBrowserHost } from './document/browserHost'
   import { DocumentController } from './document/controller.svelte'
   import DebugPalette from './document/DebugPalette.svelte'
@@ -134,7 +135,12 @@
     // Awaited so a panel opened moments later cannot be clobbered by the load finishing after it.
     // Every disk touch inside is guarded, so this cannot hang on a missing or slow store (FR-7).
     await library.init()
-    if (await offerRecovery()) {
+    if (
+      await offerRecovery().catch(() => {
+        library.fail('Could not access recovery data. Check your file permissions.')
+        return false
+      })
+    ) {
       screen = 'editor'
       return
     }
@@ -151,7 +157,17 @@
       await host.storage.clearAutosave()
       return false
     }
-    controller.recover(snapshot)
+    try {
+      controller.recover(snapshot)
+    } catch {
+      const backup = await host.storage.archiveAutosave?.()
+      library.fail(
+        backup
+          ? 'Recovery file unreadable. Original preserved at ' + backup
+          : 'Recovery file unreadable.',
+      )
+      return false
+    }
     return true
   }
 
@@ -214,9 +230,10 @@
    * just closed is recorded, so it appears in the grid with an up-to-date preview.
    */
   async function goToLibrary(): Promise<void> {
-    if (!(await controller.confirmDiscardIfDirty())) return
     const path = controller.currentPath
-    if (path) await library.recordOpened(path, controller.doc)
+    const saved = controller.isDirty ? null : controller.doc
+    if (!(await controller.leaveEditor())) return
+    if (path && saved) await library.recordOpened(path, saved)
     else await library.refresh()
     screen = 'library'
   }
@@ -252,6 +269,19 @@
     importImage={host.import?.openImage ? () => host.import!.openImage!() : undefined}
   />
 {/if}
+{#if controller.recoveryError || controller.saveError || controller.recovered}
+  <div class="storage-notice" role="alert">
+    {#if controller.recovered}Recovered panel. Save a copy to keep it.{/if}
+    {#if controller.saveError}
+      Save failed. {controller.saveError}
+      <Button onclick={() => void controller.retrySave()}>Retry</Button>
+    {/if}
+    {controller.recoveryError ?? ''}
+    {#if screen === 'editor'}
+      <Button onclick={() => void controller.saveAs()}>Save a copy</Button>
+    {/if}
+  </div>
+{/if}
 <DebugPalette {controller} />
 
 <NewPanelDialog
@@ -262,6 +292,20 @@
 />
 
 <style>
+  .storage-notice {
+    position: fixed;
+    bottom: var(--space-6);
+    left: 50%;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--warning-100);
+    color: var(--text-body);
+    transform: translateX(-50%);
+  }
+
   :global(body) {
     margin: 0;
     font: var(--text-body);

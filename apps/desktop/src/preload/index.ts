@@ -35,6 +35,7 @@ const api = {
     writeAutosave: (contents: Uint8Array): Promise<void> =>
       ipcRenderer.invoke('autosave:write', contents),
     readAutosave: (): Promise<Uint8Array | null> => ipcRenderer.invoke('autosave:read'),
+    archiveAutosave: (): Promise<string> => ipcRenderer.invoke('autosave:archive'),
     clearAutosave: (): Promise<void> => ipcRenderer.invoke('autosave:clear'),
   },
   glassLibrary: {

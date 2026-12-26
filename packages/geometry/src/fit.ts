@@ -139,7 +139,14 @@ function fitRun(
     index = next.index
   }
 
-  if (error <= tol || depth >= MAX_DEPTH) {
+  if (depth >= MAX_DEPTH && error > tol) {
+    // A skewed sequence of splits can exhaust the recursion budget near a
+    // reversal. Preserve the remaining samples exactly instead of accepting
+    // an out-of-tolerance span.
+    for (let i = first; i < last; i++) out.push(chordCubic(pts[i]!, pts[i + 1]!))
+    return
+  }
+  if (error <= tol) {
     out.push(curve)
     return
   }

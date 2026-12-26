@@ -45,6 +45,8 @@
     errorCount?: number
     warningCount?: number
     infoCount?: number
+    geometryIssues?: number
+    checking?: boolean
     unnumberedCount?: number
   }
 
@@ -66,6 +68,8 @@
     errorCount = 0,
     warningCount = 0,
     infoCount = 0,
+    geometryIssues = 0,
+    checking = false,
     unnumberedCount = 0,
   }: Props = $props()
 
@@ -96,7 +100,11 @@
       <span
         class="dirty"
         class:saved={!dirty}
-        title={dirty ? 'Unsaved changes' : 'Saved'}
+        title={dirty
+          ? 'Unsaved changes'
+          : controller.lastSaved
+            ? 'Saved at ' + controller.lastSaved.toLocaleTimeString()
+            : 'Saved'}
         aria-label={dirty ? 'Unsaved changes' : 'Saved'}
         role="img"
       ></span>
@@ -136,6 +144,8 @@
     {errorCount}
     {warningCount}
     {infoCount}
+    {geometryIssues}
+    {checking}
     {unnumberedCount}
     {onGoTo}
   />

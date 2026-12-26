@@ -173,3 +173,12 @@ describe('isNearlyStraight', () => {
     expect(isNearlyStraight(loop, 1)).toBe(false)
   })
 })
+
+it('keeps a tight reversal within tolerance at the recursion limit', () => {
+  const pts = sample(
+    cubic({ x: -5, y: 41 }, { x: -94, y: -69 }, { x: 4, y: 26 }, { x: -84, y: -21 }),
+    40,
+  )
+  const fitted = fitCubics(pts, 0.5)
+  expect(chainError(pts, fitted)).toBeLessThanOrEqual(0.500001)
+})

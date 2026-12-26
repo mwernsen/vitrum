@@ -34,7 +34,7 @@
   } from '@vitrum/model'
 
   import { panelWeight, type DrcInput } from '@vitrum/drc'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
 
   import { BomController } from '../bom/controller.svelte'
   import { QuoteController } from '../quote/controller.svelte'
@@ -61,6 +61,7 @@
   import { NumberingController } from '../numbering/controller.svelte'
   import { ExportController, type SavePdf } from '../export/controller.svelte'
   import ExportDialog from '../export/ExportDialog.svelte'
+  import { resolveCuts } from '../export/cuts'
   import { buildExportScene } from '../export/scene'
   import { ImportController } from '../import/controller.svelte'
   import ImportDialog from '../import/ImportDialog.svelte'
@@ -205,9 +206,8 @@
     execute: (command, options) => controller?.execute(command, options),
   })
   $effect(() => {
-    if (!controller) return
-    controller.collectAssets = () => reference.collectAssets()
-    controller.loadAssets = (assets) => reference.loadAssets(assets)
+    const current = controller
+    if (current) return untrack(() => current.attachAssets(reference))
   })
   function openAddReference(): void {
     if (importImage) void reference.importImage(importImage)
@@ -520,7 +520,7 @@
    * (F-042), and the PNG snapshot via the canvas getter.
    */
   async function runOutput(): Promise<void> {
-    if (!controller || !bounds) return
+    if (!controller || !bounds || blockedCuts) return
     let path: string | null = null
     switch (exporter.docType) {
       case 'tiled':
@@ -611,6 +611,32 @@
   const drcCutContours = $derived(
     controller && pieces.length > 0 ? controller.cutContours(pieces) : [],
   )
+  const invalidCuts = $derived.by(() => {
+    if (!controller) return []
+    return resolveCuts(pieces, drcCutContours).flatMap(({ piece, reason }) =>
+      reason
+        ? [
+            {
+              label: numbering.labelFor(piece) || piece.id,
+              reason,
+              locate: () => {
+                exporter.open = false
+                setViewMode('design')
+                dockSection = 'check'
+                viewport.zoomToFit(piece.bbox)
+              },
+            },
+          ]
+        : [],
+    )
+  })
+  const blockedCuts = $derived(
+    invalidCuts.length > 0 &&
+      (exporter.docType === 'bom' ||
+        (exporter.docType === 'tiled' && print.content === 'cut') ||
+        (exporter.docType === 'design-files' &&
+          (exporter.designFileFormat === 'dxf' || exporter.svgFlavor === 'cut'))),
+  )
   const drcInput = $derived<DrcInput | null>(
     controller
       ? {
@@ -663,6 +689,12 @@
 
   /** Write the live cutting list straight out as CSV from the drawer (F-042). */
   function exportCutListCsv(): void {
+    if (invalidCuts.length) {
+      exporter.docType = 'bom'
+      exporter.bomFormat = 'csv'
+      exporter.open = true
+      return
+    }
     if (bomReport && exportText)
       void bom.exportCsv(bomReport, panel.name, viewport.unit, exportText)
   }
@@ -782,6 +814,10 @@
         normalizeAssignments()
         normalizeNumbering()
       }
+    const current = controller
+    return () => {
+      if (current) current.onBeforeSave = undefined
+    }
   })
 
   /**
@@ -802,8 +838,8 @@
           ? (bomReport.foil?.netSeamLengthMm ?? 0)
           : bomReport.came.reduce((sum, c) => sum + c.netLengthMm, 0)
         : 0,
-      checksOutstanding: drc.result.counts.error + drc.result.counts.warning,
-      checksRun: drc.hasRun,
+      checksOutstanding: drc.summary.attention,
+      checksRun: drc.summary.current,
     })
   })
 
@@ -1058,8 +1094,9 @@
       case 'glass':
         return `${Object.keys(projectGlasses).length} in project`
       case 'check': {
-        const total = drc.result.counts.error + drc.result.counts.warning + drc.result.counts.info
-        if (!drc.hasRun) return 'not run'
+        const total = drc.summary.attention
+        if (drc.running) return 'checking…'
+        if (!drc.summary.current) return 'not run'
         return total === 0 ? 'clear' : `${total} issue${total === 1 ? '' : 's'}`
       }
       case 'make':
@@ -1080,6 +1117,7 @@
       return `${clock} · az ${Math.round(light.sun.azimuthDeg)}°`
     }
     if (viewMode === 'nest') {
+      if (nest.stale) return 'layout out of date'
       const sheets = nest.result?.glasses.reduce((n, g) => n + g.sheets.length, 0) ?? 0
       return sheets > 0 ? `${sheets} sheet${sheets === 1 ? '' : 's'}` : 'not nested yet'
     }
@@ -1182,16 +1220,18 @@
     pieceCount={pieces.length}
     {unassignedCount}
     {unnumberedCount}
-    checksRun={drc.hasRun}
-    errorCount={drc.result.counts.error}
-    warningCount={drc.result.counts.warning}
-    infoCount={drc.result.counts.info}
+    checksRun={drc.summary.current}
+    errorCount={drc.summary.error}
+    warningCount={drc.summary.warning}
+    infoCount={drc.summary.info}
+    geometryIssues={diagnostics.length}
+    checking={drc.running}
   />
   <div class="body">
     <ActivityRail
       active={dockSection}
       onSelect={(section) => (dockSection = section)}
-      attentionCount={drc.result.counts.error + drc.result.counts.warning}
+      attentionCount={drc.summary.attention}
     />
     <DockPanel
       section={dockSection}
@@ -1273,6 +1313,7 @@
         {#if viewMode === 'nest'}
           <NestView
             result={nest.result}
+            stale={nest.stale}
             glasses={projectGlasses}
             unit={viewport.unit}
             busy={nest.running}
@@ -1373,8 +1414,10 @@
   pieceCount={pieces.length}
   {hasBom}
   {hasQuote}
-  drcErrorCount={drc.result.counts.error}
-  checksRun={drc.hasRun}
+  drcErrorCount={drc.summary.error}
+  drcWarningCount={drc.summary.warning}
+  checksRun={drc.summary.current}
+  cutFailures={blockedCuts ? invalidCuts : []}
   onExport={runOutput}
 />
 

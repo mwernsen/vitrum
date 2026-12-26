@@ -160,3 +160,18 @@ describe('DrcController (F-030)', () => {
     expect(doc.drc.exclusions[v.key]).toEqual({ note: 'by design' })
   })
 })
+
+it('invalidates a previous check as soon as the next revision is scheduled', async () => {
+  const scheduler = new FakeScheduler()
+  const drc = new DrcController({
+    scheduler,
+    runner: fakeRunner(result([violation({ severity: 'info' })])),
+  })
+  await drc.runNow(input)
+  expect(drc.summary).toMatchObject({ current: true, attention: 0, info: 1 })
+  drc.schedule(input)
+  expect(drc.summary.current).toBe(false)
+  scheduler.flush()
+  await vi.waitFor(() => expect(drc.summary.current).toBe(true))
+  drc.dispose()
+})

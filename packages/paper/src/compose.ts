@@ -34,6 +34,11 @@ const CUT_MM = 0.3
  * reading order (row-major, `A1, B1, … A2 …`).
  */
 export function buildPrintDocument(scene: PrintScene, options: PrintOptions): PdfDoc {
+  if (options.content === 'cut') {
+    const expected = scene.pieces.reduce((n, piece) => n + 1 + piece.holeRings.length, 0)
+    if (scene.cutLines.length !== expected || scene.cutLines.some((r) => r.length < 3))
+      throw new Error('Incomplete cut contours. Check the affected pieces before printing.')
+  }
   const { widthMm: pageWidthMm, heightMm: pageHeightMm } = orientedSize(
     options.paper,
     options.orientation,

@@ -13,6 +13,7 @@ import {
 } from '@vitrum/geometry'
 
 import type { ExportPiece, ExportScene, ExportSegment, SvgOptions } from './exportScene'
+import { requireCut } from './exportScene'
 import { fmt } from './format'
 
 /**
@@ -96,7 +97,7 @@ function cutInPlaceSvg(scene: ExportScene, options: SvgOptions): string {
 function cutGridSvg(scene: ExportScene, options: SvgOptions): string {
   const pieces = orderedPieces(scene)
   const cells = pieces.map((piece) => {
-    const ring = piece.cutRing && piece.cutRing.length >= 3 ? piece.cutRing : piece.ring
+    const { outer: ring } = requireCut(piece)
     return { piece, box: bboxOfPoints(ring) }
   })
   const cellW = Math.max(1, ...cells.map((c) => c.box.max.x - c.box.min.x)) + GRID_GAP_MM
@@ -123,9 +124,7 @@ function cutGridSvg(scene: ExportScene, options: SvgOptions): string {
 
 /** One piece as a single closed path (outer ring + holes as subpaths), id + title numbered (FR-2). */
 function cutPiecePath(piece: ExportPiece, move: (p: Vec2) => Vec2): string {
-  const outer = piece.cutRing && piece.cutRing.length >= 3 ? piece.cutRing : piece.ring
-  const holes =
-    piece.cutRing && piece.cutRing.length >= 3 ? (piece.cutHoleRings ?? []) : piece.holeRings
+  const { outer, holes } = requireCut(piece)
   let d = ringPath(outer.map(move))
   for (const hole of holes) if (hole.length >= 3) d += ' ' + ringPath(hole.map(move))
   const label = piece.label ?? ''

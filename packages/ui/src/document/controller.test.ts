@@ -1,7 +1,15 @@
 import { line, vec2 } from '@vitrum/geometry'
-import { addSegment, createEmptyProject, createSegment, packDocument } from '@vitrum/model'
+import {
+  unpackDocument,
+  addSegment,
+  createEmptyProject,
+  createSegment,
+  packDocument,
+} from '@vitrum/model'
 import type { Project } from '@vitrum/model'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ReferenceController } from '../reference/controller.svelte'
 
 import { DocumentController } from './controller.svelte'
 import { createFakeHost, type FakeHost } from './fakeHost'
@@ -135,6 +143,7 @@ describe('DocumentController', () => {
     const { controller } = setup()
     const snapshot = pack(createEmptyProject({ name: 'Recovered' }))
     controller.recover(snapshot)
+    expect(controller.isDirty).toBe(true)
     expect(controller.doc.settings.name).toBe('Recovered')
     expect(controller.currentPath).toBeNull()
   })
@@ -201,4 +210,129 @@ describe('DocumentController sharing & read-only (F-055)', () => {
     expect(controller.currentPath).toBeNull()
     expect(host.files.get('/tmp/design.vitrum')).toBeTruthy()
   })
+})
+
+describe('save and recovery integrity', () => {
+  it('keeps edits after the captured revision dirty and preserves their recovery copy', async () => {
+    const { controller: c, host } = setup()
+    c.addDebugSegment()
+    await c.save()
+    c.addDebugSegment()
+    const pending = c.save()
+    c.addDebugSegment()
+    host.autosave = pack(c.doc)
+    await pending
+    expect(c.isDirty).toBe(true)
+    expect(host.autosave).not.toBeNull()
+    await c.save()
+    expect(host.files.get(c.currentPath!)).toEqual(pack(c.doc))
+    expect(host.autosave).toBeNull()
+  })
+
+  it('serializes overlapping saves and records the last revision', async () => {
+    const { controller: c, host } = setup()
+    c.addDebugSegment()
+    const first = c.saveAs()
+    c.addDebugSegment()
+    const second = c.save()
+    await Promise.all([first, second])
+    expect(c.isDirty).toBe(false)
+    expect(host.files.get(c.currentPath!)).toEqual(pack(c.doc))
+  })
+
+  it('does not rebind a replacement document after a late Save As', async () => {
+    const { controller: c, host } = setup()
+    let finish!: (path: string) => void
+    const pending = new Promise<string>((resolve) => {
+      finish = resolve
+    })
+    vi.spyOn(host.storage, 'saveFileAs').mockReturnValue(pending)
+    const save = c.saveAs()
+    await c.newDocument()
+    c.addDebugSegment()
+    finish('/old.vitrum')
+    await save
+    expect(c.currentPath).toBeNull()
+    expect(c.isDirty).toBe(true)
+  })
+
+  it('keeps recovered work protected through cancellation until explicit discard', async () => {
+    const { controller: c, host } = setup()
+    host.autosave = pack(createEmptyProject({ name: 'Recovery' }))
+    c.recover(host.autosave)
+    host.nextSaveAsPath = null
+    await c.saveAs()
+    host.discardAnswer = false
+    await c.newDocument()
+    expect(await c.leaveEditor()).toBe(false)
+    expect(c.doc.settings.name).toBe('Recovery')
+    expect(host.autosave).not.toBeNull()
+    host.discardAnswer = true
+    expect(await c.leaveEditor()).toBe(true)
+    expect(host.autosave).toBeNull()
+    expect(host.dirty).toBe(false)
+  })
+
+  it('reports a failed write and allows retry', async () => {
+    const { controller: c, host } = setup()
+    c.addDebugSegment()
+    vi.spyOn(host.storage, 'saveFileAs').mockRejectedValueOnce(new Error('disk full'))
+    await c.save()
+    expect(c.saveError).toContain('disk full')
+    expect(c.isDirty).toBe(true)
+    await c.save()
+    expect(c.saveError).toBeNull()
+    expect(c.isDirty).toBe(false)
+  })
+})
+
+it('retains a photo when recovery precedes editor mount', async () => {
+  const { controller: c, host } = setup()
+  const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
+  const editor = () =>
+    new ReferenceController({
+      getDoc: () => c.doc,
+      execute: c.execute,
+      prepare: async (bytes, mime) => ({ bytes, mime, width: 500, height: 300 }),
+      decode: async () => ({}) as TexImageSource,
+    })
+  const source = editor()
+  await source.importImage(async () => ({ path: 'photo.png', mime: 'image/png', bytes }))
+  const snapshot = packDocument(c.doc, source.collectAssets())
+  await c.newDocument()
+  c.recover(snapshot)
+  c.attachAssets(editor())
+  await c.save()
+  const reopened = unpackDocument(host.files.get(c.currentPath!)!)
+  expect(reopened.assets.get(reopened.project.layers[0]!.assetId)?.bytes).toEqual(bytes)
+})
+
+it('reports failed autosave independently of manual save', async () => {
+  vi.useFakeTimers()
+  try {
+    const { controller: c, host } = setup()
+    vi.spyOn(host.storage, 'writeAutosave').mockRejectedValueOnce(new Error('disk full'))
+    c.addDebugSegment()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(c.recoveryError).toContain('Automatic recovery failed')
+    expect(c.saveError).toBeNull()
+    await c.save()
+    expect(c.recoveryError).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('retries Save As without overwriting the original file', async () => {
+  const { controller: c, host } = setup()
+  c.addDebugSegment()
+  await c.save()
+  const original = host.files.get(c.currentPath!)
+  c.addDebugSegment()
+  vi.spyOn(host.storage, 'saveFileAs').mockRejectedValueOnce(new Error('disk full'))
+  await c.saveAs()
+  host.nextSaveAsPath = '/new.vitrum'
+  await c.retrySave()
+  expect(c.currentPath).toBe('/new.vitrum')
+  expect(host.files.get('/tmp/design.vitrum')).toEqual(original)
 })

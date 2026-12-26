@@ -44,7 +44,7 @@ export interface ExportPiece {
   readonly holeRings: readonly (readonly Vec2[])[]
   /**
    * The technique-inset cut contour (F-021), where the glass is actually cut. Absent when the piece
-   * is too small to inset (degenerate — flagged, never dropped): callers fall back to {@link ring}.
+   * is too small to inset. Production exports must reject an absent contour.
    */
   readonly cutRing?: readonly Vec2[]
   readonly cutHoleRings?: readonly (readonly Vec2[])[]
@@ -126,4 +126,19 @@ export const DEFAULT_EXPORT_MARGIN_MM = 10
  */
 export function defaultCutLayout(technique: 'lead' | 'foil'): CutLayout {
   return technique === 'foil' ? 'grid' : 'in-place'
+}
+
+/** Design outlines are never a substitute for technique-adjusted glass dimensions. */
+export function requireCut(piece: ExportPiece) {
+  const outer = piece.cutRing
+  const holes = piece.cutHoleRings ?? []
+  if (
+    !outer ||
+    holes.length !== piece.holeRings.length ||
+    [outer, ...holes].some(
+      (r) => r.length < 3 || r.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y)),
+    )
+  )
+    throw new Error('Invalid cut contour for piece ' + (piece.label || piece.key))
+  return { outer, holes }
 }

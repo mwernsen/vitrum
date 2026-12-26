@@ -108,3 +108,14 @@ describe('ExportDialog (F-043, consolidated)', () => {
     expect(p.onExport).toHaveBeenCalledOnce()
   })
 })
+
+it('identifies an uncuttable piece and lets the maker locate it', async () => {
+  const locate = vi.fn()
+  const p = props({ cutFailures: [{ label: 'A4', reason: 'Missing cut contour', locate }] })
+  p.controller.docType = 'tiled'
+  p.print.content = 'cut'
+  render(ExportDialog, p)
+  expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
+  await fireEvent.click(screen.getByRole('button', { name: /Locate A4/ }))
+  expect(locate).toHaveBeenCalledOnce()
+})

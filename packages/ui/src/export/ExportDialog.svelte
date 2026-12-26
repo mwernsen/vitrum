@@ -29,6 +29,7 @@
     quote: QuoteController
     /** Content bounds to tile over (panel ∪ geometry), for the tiled tile-count summary. */
     bounds: BBox | null
+    cutFailures?: { label: string; reason: string; locate: () => void }[]
     pieceCount: number
     /** Whether a live BOM report exists (cutting list has content). */
     hasBom: boolean
@@ -36,6 +37,7 @@
     hasQuote: boolean
     /** Outstanding DRC error count (F-030); shown as a warning but never blocks (policy: warn). */
     drcErrorCount: number
+    drcWarningCount?: number
     /** Whether DRC has run at least once, so "0 errors" isn't shown before the first check. */
     checksRun: boolean
     /** Fired when the user confirms; the shell dispatches to the right runner for the doc type. */
@@ -48,10 +50,12 @@
     bom,
     quote,
     bounds,
+    cutFailures = [],
     pieceCount,
     hasBom,
     hasQuote,
     drcErrorCount,
+    drcWarningCount = 0,
     checksRun,
     onExport,
   }: Props = $props()
@@ -137,7 +141,8 @@
   )
 
   const canExport = $derived(
-    pieceCount > 0 &&
+    cutFailures.length === 0 &&
+      pieceCount > 0 &&
       !busy &&
       (controller.docType === 'tiled'
         ? tiling !== null
@@ -338,7 +343,8 @@
       </div>
 
       <p class="note">
-        Every sheet carries a 100 mm calibration ruler. Set your printer to
+        {#if print.includeCalibrationRuler}Each tile includes a 100 mm calibration ruler.{/if} Set your
+        printer to
         <strong>100% (actual size)</strong> — the tile grid is previewed on the canvas.
       </p>
     {:else if controller.docType === 'bom'}
@@ -393,13 +399,29 @@
       />
     {/if}
 
-    {#if checksRun && drcErrorCount > 0}
+    {#if cutFailures.length}
+      <p class="error" role="alert">
+        Fix these cut contours before exporting. You can still export a design preview.
+      </p>
+      {#each cutFailures as failure (failure)}
+        <Button size="sm" variant="secondary" onclick={failure.locate}
+          >Locate {failure.label} · {failure.reason}</Button
+        >
+      {/each}
+    {:else if checksRun && drcErrorCount > 0}
       <p class="drc" role="alert">
         <span class="mono">{drcErrorCount}</span> outstanding design rule
         {drcErrorCount === 1 ? 'error' : 'errors'}. You can still export.
       </p>
     {/if}
 
+    {#if checksRun && drcWarningCount > 0}
+      <p class="warn">
+        Review {drcWarningCount} design warning{drcWarningCount === 1 ? '' : 's'} before cutting.
+      </p>
+    {:else if !checksRun}
+      <p class="note">Checks for this revision are pending.</p>
+    {/if}
     {#if errorMessage}
       <p class="error" role="alert">Export failed: {errorMessage}</p>
     {/if}

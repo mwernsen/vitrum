@@ -1,6 +1,7 @@
 import { arcAngleAt, cubicFlatten, vec2, type Arc, type Vec2 } from '@vitrum/geometry'
 
 import type { DxfOptions, ExportScene } from './exportScene'
+import { requireCut } from './exportScene'
 import { fmt } from './format'
 
 /**
@@ -75,9 +76,7 @@ export function buildDxf(scene: ExportScene, options: DxfOptions): string {
 
   if (options.includeCut) {
     for (const piece of scene.pieces) {
-      const outer = piece.cutRing && piece.cutRing.length >= 3 ? piece.cutRing : piece.ring
-      const holes =
-        piece.cutRing && piece.cutRing.length >= 3 ? (piece.cutHoleRings ?? []) : piece.holeRings
+      const { outer, holes } = requireCut(piece)
       if (outer.length >= 3) {
         entities.push({
           kind: 'polyline',

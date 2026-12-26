@@ -63,7 +63,11 @@
 
   const sheetsTotal = $derived(nest.result?.totalSheets ?? 0)
   const sheetsTotalLabel = $derived(
-    nest.result ? `${sheetsTotal} sheet${sheetsTotal === 1 ? '' : 's'}` : 'not nested yet',
+    nest.stale
+      ? 'out of date'
+      : nest.result
+        ? `${sheetsTotal} sheet${sheetsTotal === 1 ? '' : 's'}`
+        : 'not nested yet',
   )
 
   const rows = $derived(
@@ -120,6 +124,14 @@
     <span class="total">{sheetsTotalLabel}</span>
   </header>
 
+  <p>
+    {nest.counts.assigned} assigned · {nest.counts.excluded} without glass
+    {#if nest.result}
+      · {nest.counts.placed} placed · {nest.counts.unplaced} unplaced{/if}
+  </p>
+  {#if nest.stale}
+    <p role="status">Layout out of date. Re-nest to update sheet totals.</p>
+  {/if}
   {#if nest.error}
     <p class="error" role="alert">{nest.error}</p>
   {/if}

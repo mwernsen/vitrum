@@ -187,3 +187,10 @@ describe('buildPrintDocument', () => {
     expect(fills(cartoon.pages[1]!)).toBe(0)
   })
 })
+
+it('rejects missing cut paths while keeping cartoon previews available', () => {
+  expect(() => buildPrintDocument(scene(), options({ content: 'cut' }))).toThrow(
+    'Incomplete cut contours',
+  )
+  expect(() => buildPrintDocument(scene(), options())).not.toThrow()
+})
