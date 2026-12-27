@@ -78,7 +78,7 @@ test('builds a cost estimate and exports the client quote PDF', async () => {
   await window.mouse.click(...at(240, 210))
 
   // Open the Cost dock; the live total is shown.
-  await window.getByRole('button', { name: 'Cost' }).click()
+  await window.getByRole('button', { name: 'Estimate' }).click()
   const dock = window.getByRole('complementary', { name: 'Panel dock' })
   await expect(dock.getByText('Total', { exact: true })).toBeVisible()
 

@@ -1,5 +1,5 @@
 import type { Panel } from '@vitrum/core'
-import { render, screen, within } from '@testing-library/svelte'
+import { render, screen } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -62,8 +62,8 @@ describe('AppShell', () => {
     const user = userEvent.setup()
     render(AppShell, { panel })
 
-    await user.click(screen.getByRole('button', { name: 'Check' }))
-    expect(screen.getByRole('button', { name: 'Check' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Checks' }))
+    expect(screen.getByRole('button', { name: 'Checks' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByRole('toolbar', { name: 'Tools' })).not.toBeInTheDocument()
   })
 
@@ -76,52 +76,48 @@ describe('AppShell', () => {
     expect(screen.getByRole('region', { name: 'Bench outputs' })).toBeInTheDocument()
   })
 
-  // Run 2026-08-16-b: the render view is *about* per-piece appearance (F-053 texture placement), but
-  // reaching it meant opening the Draw dock and arming "Select pieces" — which nobody thinks to do in
-  // a view about how glass looks. Entering render arms it; an explicit choice always wins.
-  describe('render view arms the piece selector', () => {
-    const tools = () => screen.getByRole('toolbar', { name: 'Tools' })
-    const pressedTool = () =>
-      within(tools())
-        .getAllByRole('button')
-        .filter((b) => b.getAttribute('aria-pressed') === 'true')
-        .map((b) => b.getAttribute('aria-label'))
-
-    it('arms piece-select on entering render and puts it back on leaving', async () => {
-      const user = userEvent.setup()
-      render(AppShell, { panel })
-      expect(pressedTool()).toEqual(['Select (Esc)'])
-
-      await user.click(screen.getByRole('tab', { name: 'Render' }))
-      expect(pressedTool()).toEqual(['Select pieces'])
-
-      await user.click(screen.getByRole('tab', { name: 'Design' }))
-      expect(pressedTool()).toEqual(['Select (Esc)'])
-    })
-
-    it('lets a drawing tool picked in render win, and keeps it on the way out', async () => {
-      const user = userEvent.setup()
-      render(AppShell, { panel })
-      await user.click(screen.getByRole('tab', { name: 'Render' }))
-
-      // The Draw dock stays open and usable in render; picking from it is a deliberate choice.
-      await user.click(within(tools()).getByRole('button', { name: 'Line (L)' }))
-      expect(pressedTool()).toEqual(['Line (L)'])
-
-      await user.click(screen.getByRole('tab', { name: 'Design' }))
-      expect(pressedTool()).toEqual(['Line (L)'])
-    })
-
-    it('does not stamp render "read-only" — glass and textures are edited in it', async () => {
-      const user = userEvent.setup()
-      render(AppShell, { panel })
-
-      await user.click(screen.getByRole('tab', { name: 'Cartoon' }))
-      expect(screen.getByRole('status')).toHaveTextContent('read-only')
-
-      await user.click(screen.getByRole('tab', { name: 'Render' }))
-      expect(screen.getByRole('status')).toHaveTextContent('Render — glass as it will look')
-      expect(screen.getByRole('status')).not.toHaveTextContent('read-only')
-    })
+  it('suspends drawing tools outside Design and restores the last one on return', async () => {
+    const user = userEvent.setup()
+    render(AppShell, { panel })
+    await user.click(screen.getByRole('button', { name: 'Line (L)' }))
+    for (const name of ['Glass preview', 'Sunlight', 'Sheet layout', 'Pattern']) {
+      await user.click(screen.getByRole('tab', { name }))
+      expect(screen.queryByRole('button', { name: 'Draw' })).toBeNull()
+      await user.keyboard('r')
+    }
+    await user.click(screen.getByRole('tab', { name: 'Design' }))
+    expect(screen.getByRole('button', { name: 'Line (L)' })).toHaveAttribute('aria-pressed', 'true')
+  })
+  it('routes checks and readiness out of sheet layout and returns to the same section', async () => {
+    const user = userEvent.setup()
+    render(AppShell, { panel })
+    const button = (name: string) => screen.getByRole('button', { name })
+    await user.click(screen.getByRole('tab', { name: 'Sheet layout' }))
+    await user.click(button('Checks'))
+    expect(screen.queryByRole('region', { name: 'Nesting' })).toBeNull()
+    await user.click(button('Edit seams in Design ↗'))
+    expect(button('Draw')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(button('← Back to Sheet layout'))
+    expect(button('Checks')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByTestId('readiness-meter'))
+    await user.click(screen.getByText('Every piece has glass'))
+    expect(screen.getByRole('tab', { name: 'Glass preview' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(button('Glass')).toHaveAttribute('aria-pressed', 'true')
+  })
+  it('moves focus separately from activation and keeps Space available to tabs', async () => {
+    const user = userEvent.setup()
+    render(AppShell, { panel })
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    tab('Design').focus()
+    await user.keyboard('{ArrowRight}')
+    expect(tab('Pattern')).toHaveFocus()
+    expect(tab('Design')).toHaveAttribute('aria-selected', 'true')
+    await user.keyboard(' ')
+    expect(tab('Pattern')).toHaveAttribute('aria-selected', 'true')
+    await user.keyboard('{End}{Enter}')
+    expect(tab('Sheet layout')).toHaveAttribute('aria-selected', 'true')
   })
 })

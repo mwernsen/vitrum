@@ -177,6 +177,8 @@
 
 <style>
   .reference-overlay {
+    /* Keep off-canvas image handles and calibration lines inside the drawing surface. */
+    overflow: clip;
     position: absolute;
     inset: 0;
     /* Transparent to pointer events except on handles, so panning/drawing still works. */

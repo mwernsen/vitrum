@@ -1,9 +1,11 @@
 <script lang="ts">
   import ChevronDown from 'lucide-svelte/icons/chevron-down'
 
+  import { taskView, workspaces, type ViewMode } from './viewmode'
   import type { DockSection } from './dock'
 
   interface Props {
+    viewMode?: ViewMode
     /** Detected pieces (F-020). Open and duplicate geometry is accounted for separately. */
     pieceCount?: number
     /** Pieces with no glass assigned (F-023). */
@@ -25,6 +27,7 @@
   }
 
   let {
+    viewMode = 'design',
     pieceCount = 0,
     unassignedCount = 0,
     checksRun = false,
@@ -92,13 +95,18 @@
 
   const doneCount = $derived(rows.filter((r) => r.done).length)
 
+  let trigger: HTMLButtonElement
   function pick(section: DockSection): void {
     open = false
+    trigger.focus()
     onGoTo?.(section)
   }
 
   function onWindowKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && open) open = false
+    if (event.key === 'Escape' && open) {
+      open = false
+      trigger.focus()
+    }
   }
 </script>
 
@@ -107,6 +115,7 @@
 <div class="meter">
   <button
     type="button"
+    bind:this={trigger}
     class="trigger"
     aria-haspopup="dialog"
     aria-expanded={open}
@@ -134,11 +143,15 @@
         <span class="hint">tackle in any order</span>
       </div>
       {#each rows as row (row.title)}
+        {@const destination = taskView(viewMode, row.section)}
         <button type="button" class="row" onclick={() => pick(row.section)}>
           <span class="dot" class:done={row.done}></span>
           <span class="text">
             <span class="title">{row.title}</span>
             <span class="meta">{row.meta}</span>
+            {#if destination !== viewMode}<span class="destination"
+                >Opens {workspaces[destination].label} ↗</span
+              >{/if}
           </span>
           <span class="action">{row.action}</span>
         </button>
@@ -299,5 +312,9 @@
     .segs {
       display: none;
     }
+  }
+  .destination {
+    font: var(--text-caption);
+    color: var(--cobalt-600);
   }
 </style>

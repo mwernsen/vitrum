@@ -14,10 +14,11 @@
     /** The document, for per-rule override state (FR-4). */
     doc?: Project
     /** Run a full check now. Wired by the shell, which owns the input. */
+    outsideDesign?: boolean
     onRun?: () => void
   }
 
-  let { drc, doc, onRun }: Props = $props()
+  let { drc, doc, onRun, outsideDesign = false }: Props = $props()
 
   let settingsOpen = $state(false)
   // The note being typed for the selected violation's waiver.
@@ -118,7 +119,9 @@
             >{top.quickFix.label}</button
           >
         {/if}
-        <button class="secondary" onclick={() => drc.select(top)}>Show me</button>
+        <button class="secondary" onclick={() => drc.select(top)}
+          >{outsideDesign ? 'Show in Design ↗' : 'Show me'}</button
+        >
         <button class="tertiary" onclick={() => drc.waive(top, '')}>Waive</button>
       </div>
     </div>

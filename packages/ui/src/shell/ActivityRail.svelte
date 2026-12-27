@@ -1,18 +1,9 @@
 <script lang="ts">
-  import CircleDollarSign from 'lucide-svelte/icons/circle-dollar-sign'
-  import History from 'lucide-svelte/icons/history'
-  import PenTool from 'lucide-svelte/icons/pen-tool'
-  import Scissors from 'lucide-svelte/icons/scissors'
-  import Settings from 'lucide-svelte/icons/settings'
-  import ShieldCheck from 'lucide-svelte/icons/shield-check'
-  import SquareStack from 'lucide-svelte/icons/square-stack'
-
-  import Tooltip from '../components/Tooltip.svelte'
-
-  import type { DockSection } from './dock'
-
+  import { sections, projectSections, type DockSection } from './dock'
+  import { workspaces, type ViewMode } from './viewmode'
   interface Props {
     /** Which dock section is open. */
+    view: ViewMode
     active: DockSection
     /** Select a dock section. */
     onSelect: (section: DockSection) => void
@@ -20,56 +11,46 @@
     attentionCount?: number
   }
 
-  let { active, onSelect, attentionCount = 0 }: Props = $props()
-
-  // Rail items carry the *task* name, not the feature name, and repeat it under the icon: at 66px
-  // there is room for the word, and a labelled rail needs no tooltip-hunting to learn.
-  const items: { id: DockSection; label: string; icon: typeof PenTool }[] = [
-    { id: 'draw', label: 'Draw', icon: PenTool },
-    { id: 'glass', label: 'Glass', icon: SquareStack },
-    { id: 'check', label: 'Check', icon: ShieldCheck },
-    { id: 'make', label: 'Make', icon: Scissors },
-    { id: 'cost', label: 'Cost', icon: CircleDollarSign },
-    { id: 'history', label: 'History', icon: History },
-  ]
+  let { view, active, onSelect, attentionCount = 0 }: Props = $props()
 
   // Two digits is the honest ceiling for a rail badge; past that the count stops being scannable.
   const badge = $derived(attentionCount > 99 ? '99+' : String(attentionCount))
 </script>
 
 <nav class="rail" aria-label="Workspace sections">
-  {#each items as item (item.id)}
-    {@const Icon = item.icon}
-    <button
-      class="rail-btn"
-      class:active={item.id === active}
-      aria-pressed={item.id === active}
-      aria-label={item.label}
-      onclick={() => onSelect(item.id)}
-    >
-      <span class="ic">
-        <Icon size={18} strokeWidth={1.6} />
-        {#if item.id === 'check' && attentionCount > 0}
-          <span class="badge" data-testid="check-badge">{badge}</span>
-        {/if}
-      </span>
-      <span class="label">{item.label}</span>
-    </button>
+  {#each [workspaces[view].tasks, projectSections] as group, index (group)}
+    <div class="group" role="group" aria-label={index ? 'Project' : workspaces[view].label}>
+      {#each group as id (id)}
+        {@const item = sections[id]}
+        {@const Icon = item.icon}
+        <button
+          class="rail-btn"
+          class:active={id === active}
+          aria-pressed={id === active}
+          title={item.heading}
+          aria-label={item.label}
+          aria-describedby={id === 'check' && attentionCount ? 'check-badge' : undefined}
+          onclick={() => onSelect(id)}
+        >
+          <span class="ic"
+            ><Icon size={18} strokeWidth={1.6} />
+            {#if id === 'check' && attentionCount > 0}<span
+                class="badge"
+                id="check-badge"
+                data-testid="check-badge">{badge}</span
+              >{/if}
+          </span>
+          <span class="label">{item.label}</span></button
+        >
+      {/each}
+    </div>
   {/each}
-
-  <span class="spacer"></span>
-
-  <Tooltip label="Settings (coming soon)" side="right">
-    <button class="rail-btn" disabled aria-label="Settings">
-      <span class="ic"><Settings size={18} strokeWidth={1.6} /></span>
-      <span class="label">Settings</span>
-    </button>
-  </Tooltip>
 </nav>
 
 <style>
   .rail {
     grid-area: rail;
+    overflow-y: auto;
     /* 66px is the whole rail, gutters and border included — the shell has no global border-box. */
     box-sizing: border-box;
     width: 66px;
@@ -136,7 +117,19 @@
     text-align: center;
   }
 
-  .spacer {
-    flex: 1;
+  .group {
+    display: grid;
+    gap: 2px;
+  }
+  .group + .group {
+    border-top: 1px solid var(--border-strong);
+    padding-top: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  @media (min-height: 490px) {
+    .group:first-child {
+      min-height: 162px;
+      align-content: start;
+    }
   }
 </style>

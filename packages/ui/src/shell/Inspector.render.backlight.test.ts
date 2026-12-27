@@ -72,7 +72,7 @@ describe('Inspector — per-view context with nothing selected (Cockpit v2)', ()
 
     void view.rerender({ unit: 'mm', viewMode: 'cartoon', doc: ctrl.doc })
     expect(screen.getByRole('complementary', { name: 'Inspector' })).toHaveTextContent(
-      'Cartoon sheet',
+      'Pattern sheet',
     )
   })
 

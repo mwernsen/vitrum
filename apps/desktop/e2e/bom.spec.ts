@@ -78,11 +78,12 @@ test('exports the cutting list & BOM as PDF and CSV via the Export dialog', asyn
   await window.mouse.click(...at(240, 210))
 
   // Open the Make dock and number the pieces.
-  await window.getByRole('button', { name: 'Make' }).click()
+  await window.getByRole('tab', { name: 'Pattern' }).click()
   await window.getByRole('button', { name: 'Renumber' }).click()
 
   // Cockpit v2: the cutting list opens in the bench-outputs drawer under the stage, where the table
   // columns fit. Still a working view — the export buttons live in the Export dialog.
+  await window.getByRole('button', { name: 'Print', exact: true }).click()
   await window.getByRole('button', { name: 'Cutting list & BOM' }).click()
   const drawer = window.getByRole('region', { name: 'Bench outputs' })
   await expect(drawer.getByRole('table', { name: 'Cutting list' })).toBeVisible()

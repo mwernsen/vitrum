@@ -9,10 +9,12 @@
   import type { SnapController } from '../tools/snap.svelte'
   import type { SymmetryController } from '../tools/symmetry.svelte'
 
-  import { DOCK_SECTIONS, type DockSection } from './dock'
+  import { sections, type DockSection } from './dock'
   import DrawPanel from './DrawPanel.svelte'
 
   interface Props {
+    context?: Snippet
+    links?: Snippet
     guidance?: Snippet
     /** The open section, chosen from the activity rail (the sole switcher — no tabs here). */
     section: DockSection
@@ -50,14 +52,15 @@
     /** Live version-history content (F-055). */
     history?: Snippet
     /**
-     * Live sheet-nesting content (F-057). Nest is a *view*, not a rail section, so when it is open
-     * this replaces whatever section is docked — the layout it drives fills the stage beside it.
+     * Sheet and grain tasks share the same nesting controller.
      */
     nest?: Snippet
   }
 
   let {
     guidance,
+    context,
+    links,
     section,
     meta = '',
     viewport,
@@ -79,19 +82,19 @@
     nest,
   }: Props = $props()
 
-  const current = $derived(DOCK_SECTIONS.find((s) => s.id === section) ?? DOCK_SECTIONS[0]!)
+  const current = $derived(sections[section])
   /** The nest panel owns its own header and a wider column, so the dock hands it the bare box. */
-  const nesting = $derived(nest !== undefined)
+  const nesting = $derived(section === 'sheets' || section === 'grain')
 
   // Draw sets its own 14px gutters and Check owns a sticky footer plus an inner scroller, so the
   // dock hands both of them the bare box. Everything else gets the standard dock padding.
-  const bleed = $derived(section === 'draw' || section === 'check')
+  const bleed = $derived(section === 'draw' || section === 'trace' || section === 'check')
 </script>
 
 <aside class="dock" class:wide={nesting} aria-label="Panel dock">
   {#if !nesting}
     <div class="header">
-      <span class="title">{current.label}</span>
+      <span class="title">{current.heading}</span>
       <span class="spacer"></span>
       {#if meta}<span class="meta">{meta}</span>{/if}
     </div>
@@ -105,8 +108,9 @@
   >
     {#if nesting}
       {@render nest?.()}
-    {:else if section === 'draw'}
+    {:else if section === 'draw' || section === 'trace'}
       <DrawPanel
+        part={section}
         {guidance}
         {viewport}
         {tools}
@@ -130,8 +134,11 @@
       {@render cost?.()}
     {:else if section === 'history'}
       {@render history?.()}
+    {:else}
+      {@render context?.()}
     {/if}
   </div>
+  {@render links?.()}
 </aside>
 
 <style>

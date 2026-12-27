@@ -38,7 +38,7 @@
     <button class="row" onclick={onPrintTemplate}>
       <Printer size={16} strokeWidth={1.7} />
       <span class="text">
-        <span class="title">1:1 template</span>
+        <span class="title">Print full-size pattern</span>
         <span class="meta">{templateSummary}</span>
       </span>
       <ChevronRight size={15} />

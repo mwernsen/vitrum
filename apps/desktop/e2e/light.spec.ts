@@ -59,12 +59,12 @@ test('light view: switch live, scrub a season, capture a photo', async () => {
 
   // Switch to the Light view: the volumetric WebGL layer goes live and the sun controls appear in
   // the inspector (Cockpit v2 folded the floating card into the column beside the view).
-  await window.getByRole('tab', { name: 'Light', exact: true }).click()
+  await window.getByRole('tab', { name: 'Sunlight', exact: true }).click()
   const lightLayer = window.locator('canvas.light-render')
   await expect(lightLayer).toBeVisible()
   const inspector = window.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector).toContainText('Sunlight')
-  await expect(inspector.getByRole('tab', { name: '365 days' })).toBeVisible()
+  await expect(window.getByRole('tab', { name: '365 days' })).toBeVisible()
 
   // Scrub the moment via a season preset (365-days / astronomical mode).
   await window.getByRole('button', { name: 'Winter solstice' }).click()

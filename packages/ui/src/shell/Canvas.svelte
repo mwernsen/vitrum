@@ -129,6 +129,8 @@
     /** The reinforcement-bar controller (F-032). Absent ⇒ bars are view-only. */
     reinforce?: ReinforcementController
     /** Cartoon view mode (F-040): a white sheet with line work + numbers, no colour fills. */
+    inactive?: boolean
+    onDrawShortcut?: () => void
     cartoon?: boolean
     /** Whether to overlay piece numbers in the coloured view (F-040). Always on in cartoon. */
     showNumbers?: boolean
@@ -196,6 +198,8 @@
     selectedViolationKey = null,
     reinforcements = [],
     reinforce,
+    inactive = false,
+    onDrawShortcut,
     cartoon = false,
     showNumbers = false,
     numberLabels,
@@ -262,7 +266,7 @@
 
   /** Derived, read-only presentation views (cartoon F-040, light F-054): no editing interactions. */
   function readOnlyView(): boolean {
-    return cartoon || lightMode
+    return inactive || cartoon || lightMode
   }
 
   /** True when the paint or piece-select layer (F-023) is driving. Inert in read-only views. */
@@ -740,7 +744,19 @@
   }
 
   function handleWindowKeyDown(event: KeyboardEvent) {
-    if (isTyping(event.target)) return
+    if (
+      inactive ||
+      event.defaultPrevented ||
+      isTyping(event.target) ||
+      document.querySelector('[role="dialog"]')
+    )
+      return
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('button,a,[role=tab]') &&
+      [' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+    )
+      return
     // Read-only views (cartoon F-040, light F-054): only pan/zoom keys below apply, no tool/edit keys.
     if (!readOnlyView()) {
       // The reinforcement layer (F-032) gets first refusal while active (Delete/Esc on a bar).
@@ -750,6 +766,8 @@
       }
       // The tool layer gets first refusal (single-key activation, numeric entry, Esc/Enter).
       if (tools && tools.handleKeyDown(event)) {
+        if (tools.activeId !== 'select' && event.key.length === 1 && /[a-z]/i.test(event.key))
+          onDrawShortcut?.()
         event.preventDefault()
         return
       }

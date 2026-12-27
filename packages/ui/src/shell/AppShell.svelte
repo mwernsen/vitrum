@@ -20,6 +20,7 @@
     defaultBomSettings,
     defaultQuoteSettings,
     identityTextureTransform,
+    setPieceTextureTransforms,
     segmentsFromDrafts,
     setGlassAssignments,
     updateBomSettings,
@@ -54,6 +55,7 @@
   import type { OpenedImage } from '../document/host'
   import { DrcController } from '../drc/controller.svelte'
   import { AssignmentController } from '../glass/assignment.svelte'
+  import { PaletteState } from '../glass/PaletteState.svelte'
   import GlassDock from '../glass/GlassDock.svelte'
   import type { GlassLibraryController } from '../glass/library.svelte'
   import { LightController } from '../light/controller.svelte'
@@ -100,9 +102,9 @@
   import { activeTool } from './tools'
   import VersionsPanel from './VersionsPanel.svelte'
   import TopBar from './TopBar.svelte'
-  import ViewBanner from './ViewBanner.svelte'
+  import LightPanel from './LightPanel.svelte'
   import ViewportChip from './ViewportChip.svelte'
-  import { VIEW_MODES, type ViewMode } from './viewmode'
+  import { taskView, workspaces, type ViewMode } from './viewmode'
 
   interface Props {
     panel: Panel
@@ -305,6 +307,7 @@
   // Glass assignment (F-023). The document stores only what the user painted; this controller
   // resolves each piece's effective glass (direct, or inherited across splits/merges via the
   // detector lineage). It also owns the "selected glass" the paint tool assigns.
+  const paletteSession = new PaletteState()
   const assignments = new AssignmentController()
   $effect(() => {
     if (!controller) return
@@ -602,7 +605,10 @@
   // Rules panel, the canvas markers, the readiness strip and the activity-rail badge.
   const drc = new DrcController({
     execute: (command) => controller?.execute(command),
-    zoomTo: (at) => viewport.centerOn(at),
+    zoomTo: (at) => {
+      if (viewMode !== 'design') jump('design', 'check')
+      viewport.centerOn(at)
+    },
   })
   onDestroy(() => drc.dispose())
 
@@ -771,12 +777,6 @@
     if (priceBook) setQuote({ priceBook: priceBook.defaultBook })
   }
 
-  // What the active tool's next click does. The Draw palette and the status bar read the same line,
-  // so the hint follows the pointer's attention rather than living in one place.
-  const toolHint = $derived(
-    activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode }).hint,
-  )
-
   // Materialise inherited/reshaped assignments under each live piece's current content id right
   // before a save, so colours split or reshaped this session persist across reload (FR-5).
   function normalizeAssignments(): void {
@@ -861,6 +861,7 @@
   // "Start a panel → from a photo" (FR-12): run F-051's import once for a just-created panel.
   $effect(() => {
     if (!photoRequested) return
+    untrack(() => jump('design', 'trace'))
     onPhotoImported?.()
     if (importImage) void reference.importImage(importImage)
   })
@@ -987,56 +988,135 @@
     drawerOpen = true
   }
 
-  /**
-   * True while the render view armed piece-select for the user rather than the user choosing it, so
-   * leaving the view can put the tool back and an explicit choice is never silently undone.
-   */
-  let renderArmedSelect = $state(false)
+  const selectedTextures = $derived(pieces.filter((p) => paint.selectedPieces.has(pieceKey(p))))
+  function rotateTextures(degrees: number) {
+    if (viewMode !== 'render' || !canPaint || !selectedTextures.length) return
+    const patch = Object.fromEntries(
+      selectedTextures.map((piece) => {
+        const transform = textureTransformFor(piece)
+        return [
+          pieceKey(piece),
+          { ...transform, rotationDeg: (transform.rotationDeg + degrees + 360) % 360 },
+        ]
+      }),
+    )
+    controller?.execute(setPieceTextureTransforms(patch))
+  }
+  const workspace = $derived(workspaces[viewMode])
+  // What the active tool's next click does. The Draw palette and the status bar read the same line,
+  // so the hint follows the pointer's attention rather than living in one place.
+  const toolHint = $derived(
+    !workspace.materials
+      ? workspace.hint
+      : paint.mode === 'paint' && !assignments.selectedGlassId
+        ? 'Choose glass before painting.'
+        : activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode })
+            .hint,
+  )
 
-  /**
-   * Switch the reading on the stage. The selection is dropped with it: the derived views are
-   * read-only, so a piece picked in the design view would otherwise hold the inspector on controls
-   * that cannot act on what is being shown.
-   *
-   * The render view is the exception — it is editable, and its whole subject is how one piece looks
-   * (F-053 texture placement). Reaching that meant opening the *Draw* dock and arming "Select
-   * pieces", which nobody thinks to do in a view about appearance (run 2026-08-16-b), so entering
-   * render arms piece-select itself.
-   */
-  function setViewMode(mode: ViewMode): void {
-    if (mode === viewMode) return
-    const leavingRender = viewMode === 'render'
-    viewMode = mode
-    paint.clearSelection()
-    selection.clear()
-    reinforce.selectedId = null
-
-    // Put the tool back on the way out, but only when we were the ones who armed it: a user who
-    // picked "Select pieces" (or paint) themselves keeps it.
-    if (leavingRender && renderArmedSelect) {
-      renderArmedSelect = false
-      if (paint.mode === 'select') paint.setMode('off')
-    }
-    // Arm it on the way in, unless the user already has a tool in hand — a drawing tool from the
-    // Draw dock, or paint mode. Those are deliberate choices and win over the default.
-    // `activeId` is `'select'` — the inert pan/zoom default — when no drawing tool is armed; it is
-    // never null, so testing it for falsiness would arm nothing.
-    if (mode === 'render' && paint.mode === 'off' && tools.activeId === 'select') {
-      paint.setMode('select')
-      renderArmedSelect = true
+  const canDraw = $derived(workspace.geometry && !controller?.readOnly)
+  const canPaint = $derived(workspace.materials && !controller?.readOnly)
+  let returnView = $state<{ mode: ViewMode; section: DockSection } | null>(null)
+  // Only transient UI state belongs here. Always revalidate IDs after edits in another view.
+  function snapshot() {
+    return {
+      section: dockSection,
+      zoom: viewport.transform,
+      tool: tools.activeId,
+      bar: reinforce.mode,
+      reference: reference.selectedId,
+      segments: [...selection.selected],
+      pieces: [...paint.selectedPieces],
+      paint: paint.mode,
     }
   }
+  const memory: Partial<Record<ViewMode, ReturnType<typeof snapshot>>> = {}
+  function switchView(mode: ViewMode) {
+    if (mode === viewMode) return
+    memory[viewMode] = snapshot()
+    if (viewMode === 'light') light.stop()
+    const saved = memory[mode]
+    viewMode = mode
+    dockSection = saved?.section ?? workspaces[mode].tasks[0]
+    if (saved) viewport.transform = saved.zoom
+    tools.deactivate()
+    reinforce.setMode('off')
+    reference.select(null)
+    selection.clear()
+    paint.setMode('off')
+    if (canDraw && saved) {
+      if (saved.tool !== 'select') tools.activate(saved.tool)
+      reinforce.setMode(saved.bar)
+      selection.replace(saved.segments.filter((id) => controller?.doc.segments[id]))
+      if (saved.reference && reference.layers.some((l) => l.id === saved.reference))
+        reference.select(saved.reference)
+    }
+    if (canPaint) {
+      paint.setMode(saved?.paint ?? (mode === 'render' ? 'select' : 'off'))
+      if (saved?.paint === 'select') {
+        const ids = new Set(pieces.map(pieceKey))
+        for (const id of saved.pieces) if (ids.has(id)) paint.selectedPieces.add(id)
+      }
+    }
+  }
+  function setViewMode(mode: ViewMode) {
+    if (mode === viewMode) {
+      if (!workspace.tasks.some((task) => task === dockSection)) openSection(workspace.tasks[0])
+      return
+    }
+    returnView = null
+    switchView(mode)
+  }
+  function openSection(section: DockSection) {
+    dockSection = section
+    if (section === 'draw' || section === 'trace') {
+      if (section === 'draw') reference.select(null)
+      else selection.clear()
+      if (section === 'trace' || paint.active) tools.deactivate()
+      reinforce.setMode('off')
+      paint.setMode('off')
+    }
+    if ((section === 'glass' || section === 'texture') && canPaint) {
+      tools.deactivate()
+      reinforce.setMode('off')
+      reference.select(null)
+      selection.clear()
+      if (section === 'texture' || !paint.active) paint.setMode('select')
+    }
+  }
+  function jump(mode: ViewMode, section: DockSection) {
+    if (mode !== viewMode) {
+      returnView = { mode: viewMode, section: dockSection }
+      switchView(mode)
+    }
+    openSection(section)
+  }
+  function jumpToPaint() {
+    jump(taskView(viewMode, 'glass'), 'glass')
+    if (canPaint) paint.setMode('paint')
+  }
+  function goBack() {
+    if (!returnView) return
+    const { mode, section } = returnView
+    setViewMode(mode)
+    dockSection = section
+  }
+  function readyTask(section: DockSection) {
+    if (section === 'glass' && unassignedCount > 0) jumpToPaint()
+    else if (section === 'glass') {
+      jump(taskView(viewMode, section), section)
+      if (canPaint) paint.setMode('select')
+    } else jump(taskView(viewMode, section), section)
+  }
+  function drawShortcut() {
+    if (!canDraw) return
+    paint.setMode('off')
+    reinforce.setMode('off')
+    reference.select(null)
+    dockSection = 'draw'
+  }
 
-  // Stop claiming the tool the moment the user picks anything themselves — a drawing tool from the
-  // Draw dock (which stays open and usable in render), or any other paint mode. From then on the
-  // choice is theirs and leaving the view must not undo it, including if they re-pick "Select
-  // pieces" by hand.
-  $effect(() => {
-    if (renderArmedSelect && (tools.activeId !== 'select' || paint.mode !== 'select'))
-      renderArmedSelect = false
-  })
-
-  /** The 1:1 tiled template, reached from the cartoon inspector and the Make section. */
+  /** The full-size cartoon, reached from either Pattern panel. */
   function openTemplate(): void {
     if (!exportAvailable) return
     exporter.docType = 'tiled'
@@ -1122,41 +1202,65 @@
         return versions ? `${versions.snapshots.length} versions` : ''
     }
   })
-
-  const viewMeta = $derived(VIEW_MODES.find((v) => v.id === viewMode))
-  // What qualifies the derived reading currently on the stage.
-  const bannerMeta = $derived.by(() => {
-    if (viewMode === 'light') {
-      const m = Math.round(light.effectiveMinutes)
-      const clock = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-      return `${clock} · az ${Math.round(light.sun.azimuthDeg)}°`
-    }
-    if (viewMode === 'nest') {
-      if (nest.stale) return 'layout out of date'
-      const sheets = nest.result?.glasses.reduce((n, g) => n + g.sheets.length, 0) ?? 0
-      return sheets > 0 ? `${sheets} sheet${sheets === 1 ? '' : 's'}` : 'not nested yet'
-    }
-    // Render is *not* read-only — glass can be painted and per-piece textures placed in it (F-053),
-    // and saying otherwise told users not to look for the piece selector (run 2026-08-16-b). Only
-    // the genuinely derived readings carry the marker; `Canvas.readOnlyView` agrees (cartoon, light).
-    return viewMode === 'cartoon' ? 'read-only' : ''
-  })
 </script>
 
 {#snippet glassPanel()}
-  {#if glassLibrary}
+  {#if glassLibrary && canPaint}
     <GlassDock
+      session={paletteSession}
       {glassLibrary}
       {assignments}
       {paint}
       glasses={projectGlasses}
       execute={controller ? (command) => controller.execute(command) : undefined}
     />
+  {:else}<p>Open an editable panel to choose glass.</p>{/if}
+{/snippet}
+
+{#snippet contextPanel()}
+  {#if dockSection === 'print'}
+    <p class="task-note">
+      Print the full-size cartoon at 1:1. Measure the 100 mm test square before cutting.
+    </p>
+    {@render printPanel()}
+  {:else if dockSection === 'sun' || dockSection === 'lighting'}
+    <LightPanel {light} lightViewActive part={dockSection} />
+  {:else if dockSection === 'texture'}
+    <p class="task-note">
+      Select a piece to rotate, scale or shift its grain in the inspector. Shift-click to select
+      multiple pieces.
+    </p>
+    <p class="task-note" role="status">{selectedTextures.length} selected</p>
+    <div class="turns">
+      <button disabled={!selectedTextures.length} onclick={() => rotateTextures(-90)}
+        >↶ Left 90°</button
+      >
+      <button disabled={!selectedTextures.length} onclick={() => rotateTextures(90)}
+        >↷ Right 90°</button
+      >
+    </div>
+    <button class="breakdown" onclick={() => openSection('glass')}>Choose glass</button>
+  {/if}
+{/snippet}
+
+{#snippet workspaceLinks()}
+  {#if returnView || viewMode !== 'design'}
+    <div class="workspace-links">
+      {#if returnView}<button onclick={goBack}>← Back to {workspaces[returnView.mode].label}</button
+        >{/if}
+      {#if viewMode !== 'design' && !controller?.readOnly}<button
+          onclick={() => jump('design', 'draw')}>Edit seams in Design ↗</button
+        >{/if}
+      {#if !workspace.materials && !controller?.readOnly}<button onclick={jumpToPaint}
+          >Paint in Glass preview ↗</button
+        >{/if}
+    </div>
   {/if}
 {/snippet}
 
 {#snippet checkPanel()}
   <RulesPanel
+    outsideDesign={viewMode !== 'design'}
     {drc}
     doc={controller?.doc}
     onRun={() => {
@@ -1186,6 +1290,8 @@
     unnumbered={unnumberedCount}
     {legend}
   />
+{/snippet}
+{#snippet printPanel()}
   <BenchOutputs
     {cutSummary}
     onOpenCutList={() => openDrawer('cut')}
@@ -1197,7 +1303,12 @@
 {/snippet}
 
 {#snippet nestPanel()}
-  <NestPanel {nest} glasses={projectGlasses} unit={viewport.unit} />
+  <NestPanel
+    part={dockSection === 'grain' ? 'grain' : 'sheets'}
+    {nest}
+    glasses={projectGlasses}
+    unit={viewport.unit}
+  />
 {/snippet}
 
 {#snippet costPanel()}
@@ -1231,7 +1342,7 @@
     exportEnabled={exportAvailable && pieces.length > 0}
     onImport={importSvg && controller ? openImport : undefined}
     {onLibrary}
-    onGoTo={(section) => (dockSection = section)}
+    onGoTo={readyTask}
     pieceCount={pieces.length}
     {unassignedCount}
     {unnumberedCount}
@@ -1244,8 +1355,9 @@
   />
   <div class="body" class:outputs={drawerOpen}>
     <ActivityRail
+      view={viewMode}
       active={dockSection}
-      onSelect={(section) => (dockSection = section)}
+      onSelect={openSection}
       attentionCount={drc.summary.attention}
     />
     {#snippet guidance()}
@@ -1276,6 +1388,8 @@
     {/snippet}
     <DockPanel
       {guidance}
+      context={contextPanel}
+      links={workspaceLinks}
       section={dockSection}
       meta={dockMeta}
       {viewport}
@@ -1287,8 +1401,7 @@
       symmetry={controller ? symmetry : undefined}
       {reference}
       onAddReference={importImage && controller ? openAddReference : undefined}
-      editable={viewMode === 'design' || viewMode === 'render'}
-      onEnterDesign={() => setViewMode('design')}
+      editable={canDraw}
       glass={glassLibrary ? glassPanel : undefined}
       check={checkPanel}
       make={makePanel}
@@ -1312,11 +1425,13 @@
           {bounds}
           panelRect={viewMode === 'design' ? panelFrame : null}
           panelInsetMm={panelInset}
-          {tools}
-          {snap}
-          {edit}
-          {selection}
-          {paint}
+          tools={canDraw ? tools : undefined}
+          onDrawShortcut={drawShortcut}
+          inactive={viewMode === 'nest'}
+          snap={canDraw ? snap : undefined}
+          edit={canDraw ? edit : undefined}
+          selection={canDraw ? selection : undefined}
+          paint={canPaint ? paint : undefined}
           {pieces}
           {diagnostics}
           showGlass={viewport.glassVisible}
@@ -1331,7 +1446,7 @@
           violations={drc.markers}
           selectedViolationKey={drc.selectedKey}
           {reinforcements}
-          {reinforce}
+          reinforce={canDraw ? reinforce : undefined}
           cartoon={viewMode === 'cartoon'}
           showNumbers={viewport.numbersVisible}
           numberLabels={numbering.labels}
@@ -1349,7 +1464,7 @@
           photoGrain={controller?.doc.light.photoGrain ?? false}
           onCapturePhoto={exportPng ? capturePhoto : undefined}
         />
-        {#if viewMode !== 'cartoon' && viewMode !== 'light' && viewMode !== 'nest'}
+        {#if canDraw}
           <ReferenceOverlay controller={reference} {viewport} />
         {/if}
         {#if viewMode === 'nest'}
@@ -1367,9 +1482,6 @@
             <span>Read-only shared file</span>
             <button type="button" onclick={editSharedCopy}>Edit a copy</button>
           </div>
-        {:else if viewMeta?.banner && viewMode !== 'nest'}
-          <!-- Nest has its own canvas toolbar naming and totalling the layout, so no banner. -->
-          <ViewBanner title={viewMeta.banner} meta={bannerMeta} />
         {/if}
 
         <!-- Overlay visibility and viewport controls sit on the canvas they act on (Cockpit v2). -->
@@ -1435,7 +1547,7 @@
     {snap}
     widthMm={panel.widthMm}
     heightMm={panel.heightMm}
-    hint={toolHint}
+    hint={controller?.readOnly ? 'Read-only shared file' : toolHint}
     onToggleDrawer={() => (drawerOpen = !drawerOpen)}
     {drawerOpen}
   />
@@ -1594,5 +1706,46 @@
       grid-area: canvas;
       min-width: 0;
     }
+  }
+  .turns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .turns button {
+    padding: 8px 12px;
+    font: var(--text-small);
+    background: var(--paper-0);
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+  }
+  .turns button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .workspace-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .workspace-links button {
+    background: transparent;
+    border: 0;
+    text-align: left;
+    padding: 5px 0;
+    font: 600 12px/1.3 var(--font-sans);
+    color: var(--cobalt-600);
+    cursor: pointer;
+  }
+  .workspace-links button:hover {
+    text-decoration: underline;
+  }
+  .task-note {
+    font: var(--text-small);
+    color: var(--text-muted);
+    margin: 0 0 var(--space-3);
   }
 </style>

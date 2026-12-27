@@ -73,6 +73,23 @@
     unnumberedCount = 0,
   }: Props = $props()
 
+  function focusTab(event: KeyboardEvent) {
+    const tabs = Array.from(
+      (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role=tab]'),
+    )
+    const index = tabs.indexOf(event.target as HTMLButtonElement)
+    const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!offset && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    event.stopPropagation()
+    tabs[
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? tabs.length - 1
+          : (index + offset + tabs.length) % tabs.length
+    ]?.focus()
+  }
   const dirty = $derived(controller?.isDirty ?? false)
 </script>
 
@@ -116,7 +133,7 @@
 
   <span class="spacer"></span>
 
-  <div class="views" role="tablist" aria-label="View mode">
+  <div class="views" role="tablist" tabindex="-1" aria-label="View mode" onkeydown={focusTab}>
     {#each VIEW_MODES as mode (mode.id)}
       {@const Icon = mode.icon}
       <button
@@ -124,9 +141,9 @@
         class:active={mode.id === viewMode}
         role="tab"
         aria-selected={mode.id === viewMode}
-        disabled={!mode.live}
-        title={mode.live ? mode.label : `${mode.label} view — coming with ${mode.feature}`}
-        onclick={() => mode.live && onViewMode?.(mode.id)}
+        tabindex={mode.id === viewMode ? 0 : -1}
+        title={mode.label}
+        onclick={() => onViewMode?.(mode.id)}
       >
         <Icon size={13} />
         <span class="view-label">{mode.label}</span>
@@ -138,6 +155,7 @@
 
   <!-- Panel readiness, collapsed from a 44px strip into one meter (Cockpit v2). -->
   <ReadinessMeter
+    {viewMode}
     {pieceCount}
     {unassignedCount}
     {checksRun}
@@ -187,8 +205,6 @@
       Export
     </button>
   </Tooltip>
-
-  <span class="avatar" aria-hidden="true">MK</span>
 </header>
 
 <style>
@@ -289,14 +305,21 @@
     cursor: not-allowed;
   }
 
-  /* Below the design's 1512px the bar cannot hold five labelled pills plus the readiness meter, so
-     the views fall back to icons. The accessible name and tooltip keep carrying the label. */
-  @media (max-width: 1400px) {
+  /* Keep all five names through the default window size. Compact icons before hiding labels. */
+  @media (max-width: 1480px) {
     .view {
       padding: 5px 9px;
     }
 
-    .view-label {
+    .view:not(.active) :global(svg) {
+      display: none;
+    }
+  }
+  @media (max-width: 1210px) {
+    .view:not(.active) :global(svg) {
+      display: block;
+    }
+    .view:not(.active) .view-label {
       /* Visually hidden, still announced. */
       position: absolute;
       width: 1px;
@@ -329,29 +352,27 @@
     cursor: not-allowed;
   }
 
-  .avatar {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    flex: none;
-    border-radius: var(--radius-full);
-    background: var(--violet-600);
-    color: var(--paper-0);
-    font: 600 11.5px/1 var(--font-sans);
-  }
   @media (max-width: 1150px) {
     .topbar {
       gap: 5px;
       padding-inline: 8px;
     }
-    .avatar,
     .rule {
       display: none;
     }
     .view {
       padding-inline: 7px;
+    }
+  }
+  @media (max-width: 980px) {
+    .topbar {
+      gap: 3px;
+    }
+    .view {
+      padding-inline: 6px;
+    }
+    .doc {
+      max-width: 90px;
     }
   }
 </style>

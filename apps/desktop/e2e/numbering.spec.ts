@@ -56,16 +56,16 @@ test('numbers a piece, shows the cartoon view, and persists across reload', asyn
   await closeReadiness(window)
 
   // Open the Make dock and renumber.
-  await window.getByRole('button', { name: 'Make' }).click()
+  await window.getByRole('tab', { name: 'Pattern' }).click()
   await window.getByRole('button', { name: 'Renumber' }).click()
   await expect(await readinessRow(window, 'Pieces are numbered')).toContainText('1 of 1 numbered')
   await closeReadiness(window)
 
   // Switch to the cartoon view: it is read-only, so the tool palette is gone; the legend moved into
   // the inspector alongside the reading it describes.
-  await window.getByRole('tab', { name: 'Cartoon' }).click()
+  await window.getByRole('tab', { name: 'Pattern' }).click()
   const inspector = window.getByRole('complementary', { name: 'Inspector' })
-  await expect(inspector).toContainText('Cartoon sheet')
+  await expect(inspector).toContainText('Pattern sheet')
   await expect(inspector).toContainText('Legend')
   await expect(window.getByRole('button', { name: 'Panel border' })).toBeHidden()
 

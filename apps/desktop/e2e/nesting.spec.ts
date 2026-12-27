@@ -55,9 +55,11 @@ test('nest view: assign a piece, nest it onto a sheet, reshuffle', async () => {
   // Switch to the Nest view. The nesting controls take over the dock, widened for them
   // (`DockPanel`'s `wide` mode) rather than the inspector, which nest view hides — the sheet table
   // needs the column width. (F-001's cockpit-v2 table still says "inspector"; the code is the truth.)
-  await window.getByRole('tab', { name: 'Nest', exact: true }).click()
+  await window.getByRole('tab', { name: 'Sheet layout', exact: true }).click()
   const controls = window.getByRole('region', { name: 'Nesting' })
+  await window.getByRole('button', { name: 'Grain', exact: true }).click()
   await expect(controls).toContainText('Arrangement')
+  await window.getByRole('button', { name: 'Sheets', exact: true }).click()
   await expect(controls).toContainText('Sheet stock per glass')
 
   // Auto-nest runs on entry: a computed sheet with a utilisation caption appears where the empty

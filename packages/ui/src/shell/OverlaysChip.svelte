@@ -26,8 +26,12 @@
 
   const onCount = $derived(overlays.filter((o) => o.on).length)
 
+  let trigger: HTMLButtonElement
   function onWindowKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && open) open = false
+    if (event.key === 'Escape' && open) {
+      open = false
+      trigger.focus()
+    }
   }
 </script>
 
@@ -56,6 +60,7 @@
 
   <button
     class="chip"
+    bind:this={trigger}
     aria-expanded={open}
     aria-label={`Overlays, ${onCount} of ${overlays.length} shown`}
     onclick={() => (open = !open)}

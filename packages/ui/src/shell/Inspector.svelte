@@ -32,7 +32,6 @@
   import type { ReinforcementController } from '../tools/reinforcement.svelte'
   import type { SelectionController } from '../tools/selection.svelte'
 
-  import LightPanel from './LightPanel.svelte'
   import type { LegendEntry } from './NumberingPanel.svelte'
   import PieceInspector from './PieceInspector.svelte'
   import type { ViewMode } from './viewmode'
@@ -171,8 +170,8 @@
     return (
       {
         design: 'Panel',
-        cartoon: 'Cartoon sheet',
-        render: 'Render',
+        cartoon: 'Pattern sheet',
+        render: 'Glass preview',
         light: 'Sunlight',
         nest: 'Sheets',
       } satisfies Record<ViewMode, string>
@@ -646,7 +645,7 @@
         {#if onPrintTemplate}
           <section class="ruled">
             <span class="eyebrow">Sheet</span>
-            <p class="hint">Print the cartoon at 1:1 and cut glass straight off the paper.</p>
+            <p class="hint">Print the cartoon at 1:1. Check the scale before cutting.</p>
             <Button size="sm" onclick={onPrintTemplate}>Print template</Button>
           </section>
         {/if}
@@ -697,7 +696,22 @@
       </div>
     {:else if viewMode === 'light' && light}
       <div class="pad">
-        <LightPanel {light} lightViewActive={true} />
+        <section>
+          <span class="eyebrow">Sun position</span>
+          <p class="hint">
+            {light.sun.aboveHorizon ? 'Above horizon' : 'Below horizon'} · {Math.round(
+              light.sun.azimuthDeg,
+            )}° azimuth · {Math.round(light.sun.elevationDeg)}° elevation
+          </p>
+          <span class="eyebrow">Light</span>
+          <p class="hint">
+            {Math.round(light.sun.temperatureK)} K · {Math.round(light.sun.intensity * 100)}%
+            intensity
+          </p>
+          <p class="hint">
+            Use Sun for position and time, or Lighting for halo, grain and textures.
+          </p>
+        </section>
       </div>
     {/if}
   </div>

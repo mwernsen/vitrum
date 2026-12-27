@@ -4,44 +4,69 @@ import ScrollText from 'lucide-svelte/icons/scroll-text'
 import Sparkles from 'lucide-svelte/icons/sparkles'
 import Sun from 'lucide-svelte/icons/sun'
 
-// The cockpit's top-bar view switcher (Cockpit v2). "design" is the working view; the rest are
-// derived readings of the same source network — cartoon/render/light are the F-040/F-053/F-054
-// renders, "nest" is the F-057 sheet-nesting layout. One canvas, five readings of it.
-export type ViewMode = 'design' | 'cartoon' | 'render' | 'light' | 'nest'
+import type { DockSection } from './dock'
 
-export interface ViewModeMeta {
-  id: ViewMode
-  label: string
-  icon: typeof PenTool
-  live: boolean
-  /** For placeholder modes: the roadmap feature that will build the view. */
-  feature?: string
-  /** Banner copy shown over the stage in the derived views, so nobody edits a read-only reading. */
-  banner?: string
-}
-
-export const VIEW_MODES: ViewModeMeta[] = [
-  { id: 'design', label: 'Design', icon: PenTool, live: true },
-  {
-    id: 'cartoon',
-    label: 'Cartoon',
+export const workspaces = {
+  design: {
+    label: 'Design',
+    icon: PenTool,
+    tasks: ['draw', 'glass', 'trace'],
+    geometry: true,
+    materials: true,
+    hint: '',
+  },
+  cartoon: {
+    label: 'Pattern',
     icon: ScrollText,
-    live: true,
-    banner: 'Cartoon — full-size line drawing',
+    tasks: ['make', 'print'],
+    geometry: false,
+    materials: false,
+    hint: 'Number pieces or print a full-size cartoon.',
   },
-  {
-    id: 'render',
-    label: 'Render',
+  render: {
+    label: 'Glass preview',
     icon: Sparkles,
-    live: true,
-    banner: 'Render — glass as it will look',
+    tasks: ['glass', 'texture'],
+    geometry: false,
+    materials: true,
+    hint: 'Select a piece to adjust its texture.',
   },
-  { id: 'light', label: 'Light', icon: Sun, live: true, banner: 'Light — simulated sun' },
-  {
-    id: 'nest',
-    label: 'Nest',
+  light: {
+    label: 'Sunlight',
+    icon: Sun,
+    tasks: ['sun', 'lighting'],
+    geometry: false,
+    materials: false,
+    hint: 'Adjust the sun position and lighting to preview your panel.',
+  },
+  nest: {
+    label: 'Sheet layout',
     icon: LayoutGrid,
-    live: true,
-    banner: 'Nest — pieces laid onto sheets',
+    tasks: ['sheets', 'grain'],
+    geometry: false,
+    materials: false,
+    hint: 'Choose sheet sizes and grain direction to nest pieces.',
   },
-]
+} satisfies Record<
+  string,
+  {
+    label: string
+    icon: typeof PenTool
+    tasks: [DockSection, ...DockSection[]]
+    geometry: boolean
+    materials: boolean
+    hint: string
+  }
+>
+export type ViewMode = keyof typeof workspaces
+export const VIEW_MODES = (Object.keys(workspaces) as ViewMode[]).map((id) => ({
+  id,
+  ...workspaces[id],
+}))
+
+/** The checklist and its destination hints must agree on every view. */
+export function taskView(current: ViewMode, task: DockSection): ViewMode {
+  if (task === 'glass') return workspaces[current].materials ? current : 'render'
+  if (task === 'make' || task === 'print') return 'cartoon'
+  return 'design'
+}

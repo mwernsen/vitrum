@@ -12,6 +12,7 @@
   import Button from '../components/Button.svelte'
 
   import type { AssignmentController } from './assignment.svelte'
+  import type { PaletteState } from './PaletteState.svelte'
   import GlassPalette from './GlassPalette.svelte'
   import type { GlassLibraryController } from './library.svelte'
   import type { GlassScopeActions } from './types'
@@ -20,6 +21,7 @@
 
   interface Props {
     /** The global glass library (F-022). */
+    session?: PaletteState
     glassLibrary: GlassLibraryController
     /** The assignment resolver + selected-glass owner (F-023). */
     assignments: AssignmentController
@@ -31,7 +33,7 @@
     execute?: (command: Command) => void
   }
 
-  let { glassLibrary, assignments, paint, glasses, execute }: Props = $props()
+  let { session, glassLibrary, assignments, paint, glasses, execute }: Props = $props()
 
   const projectGlasses = $derived<Glass[]>(Object.values(glasses))
 
@@ -92,7 +94,7 @@
   function onSelect(glass: Glass, scope: 'library' | 'project'): void {
     const id = scope === 'project' ? glass.id : ensureInProject(glass)
     assignments.setSelectedGlass(id)
-    if (!paint.active) paint.setMode('paint')
+    paint.setMode('paint')
   }
 
   function addToProject(g: Glass): void {
@@ -108,17 +110,29 @@
      region and its header carries the section name, so a nested aside labelled "Glass" only
      duplicated it. -->
 <div class="dock">
+  <div class="modes" role="group" aria-label="Glass tool">
+    <button aria-pressed={paint.mode === 'select'} onclick={() => paint.setMode('select')}
+      >Select piece</button
+    >
+    <button aria-pressed={paint.mode === 'paint'} onclick={() => paint.setMode('paint')}
+      >Paint glass</button
+    >
+  </div>
   {#if selectedGlass}
     <div class="selected" aria-label="Selected glass">
       <span class="swatch" style={`background-color: ${selectedGlass.color};`} aria-hidden="true"
       ></span>
       <span class="label">
-        <span class="tag">Painting with</span>
+        <span class="tag">{paint.mode === 'paint' ? 'Painting with' : 'Selected glass'}</span>
         <span class="name">{selectedGlass.name}</span>
       </span>
     </div>
   {:else}
-    <p class="hint">Select a glass to paint.</p>
+    <p class="hint">
+      {paint.mode === 'paint'
+        ? 'Choose a swatch to paint.'
+        : 'Click a piece to inspect it or a swatch to paint.'}
+    </p>
   {/if}
 
   {#if paint.mode === 'paint'}
@@ -133,6 +147,7 @@
   {/if}
 
   <GlassPalette
+    {session}
     library={glassLibrary.glasses}
     {libraryActions}
     project={execute ? projectGlasses : undefined}
@@ -202,5 +217,38 @@
     margin: 0;
     font: var(--text-small);
     color: var(--text-muted);
+  }
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    background: var(--paper-100);
+    padding: 3px;
+    border-radius: var(--radius-full);
+  }
+  .modes button {
+    padding: 6px;
+    border: 0;
+    border-radius: var(--radius-full);
+    font: 600 12px/1.3 var(--font-sans);
+    cursor: pointer;
+    background: transparent;
+    color: var(--ink-700);
+  }
+  .modes button[aria-pressed='true'] {
+    background: var(--paper-0);
+    box-shadow: var(--shadow-xs);
+    color: var(--ink-950);
+  }
+  @media (max-height: 700px) {
+    .dock {
+      gap: var(--space-1);
+    }
+    .selected {
+      padding: var(--space-1);
+    }
+    .tag {
+      font-size: 10px;
+    }
   }
 </style>

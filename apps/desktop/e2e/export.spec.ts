@@ -86,7 +86,7 @@ test('exports every document type from the single Export dialog', async () => {
   // Paint a glass so the BOM has content, then number the pieces.
   await palette.locator('button.glass').first().click()
   await window.mouse.click(...at(240, 210))
-  await window.getByRole('button', { name: 'Make' }).click()
+  await window.getByRole('tab', { name: 'Pattern' }).click()
   await window.getByRole('button', { name: 'Renumber' }).click()
 
   // The sidebar export buttons are gone — everything routes through the dialog.

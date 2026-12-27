@@ -51,6 +51,7 @@
      * False in the read-only views (cartoon, light, nest). Drawing aids are hidden rather than
      * offered-but-inert, so nobody picks a tool and wonders why the stage will not take a click.
      */
+    part?: 'draw' | 'trace' | 'all'
     editable?: boolean
     /** Return to the design view, offered when the active view is read-only. */
     onEnterDesign?: () => void
@@ -67,6 +68,7 @@
     symmetry,
     reference,
     onAddReference,
+    part = 'all',
     editable = true,
     onEnterDesign,
   }: Props = $props()
@@ -163,274 +165,277 @@
   {#if !editable}
     <section class="block">
       <span class="eyebrow">Tools</span>
-      <span class="hint">
-        This view is a read-only reading of the panel. Drawing happens in the design view.
-      </span>
+      <span class="hint"> This shared panel is read-only. Edit a copy to change the design. </span>
       {#if onEnterDesign}
         <button class="ghost" onclick={onEnterDesign}>Back to the design view</button>
       {/if}
     </section>
   {:else}
-    <!-- ── Tools ── -->
-    <section class="block">
-      <span class="eyebrow">Tools</span>
-      <div class="tool-grid" role="toolbar" aria-label="Tools">
-        {#each visibleTools as tool (tool.kind + tool.label)}
-          {@const Icon = tool.icon}
-          {@const isActive = active === tool}
-          {@const name = tool.key ? `${tool.label} (${tool.key})` : tool.label}
-          <button
-            class="tool"
-            class:active={isActive}
-            aria-pressed={isActive}
-            aria-label={name}
-            title={name}
-            onclick={() => pick(tool)}
-          >
-            <Icon size={17} strokeWidth={1.7} />
-            {#if tool.key}<span class="key" aria-hidden="true">{tool.key}</span>{/if}
-          </button>
-        {/each}
-      </div>
-      <span class="hint" data-testid="tool-hint">{active.hint}</span>
-      {@render guidance?.()}
-    </section>
+    {#if part !== 'trace'}
+      <!-- ── Tools ── -->
+      <section class="block">
+        <span class="eyebrow">Tools</span>
+        <div class="tool-grid" role="toolbar" aria-label="Tools">
+          {#each visibleTools as tool (tool.kind + tool.label)}
+            {@const Icon = tool.icon}
+            {@const isActive = active === tool}
+            {@const name = tool.key ? `${tool.label} (${tool.key})` : tool.label}
+            <button
+              class="tool"
+              class:active={isActive}
+              aria-pressed={isActive}
+              aria-label={name}
+              title={name}
+              onclick={() => pick(tool)}
+            >
+              <Icon size={17} strokeWidth={1.7} />
+              {#if tool.key}<span class="key" aria-hidden="true">{tool.key}</span>{/if}
+            </button>
+          {/each}
+        </div>
+        <span class="hint" data-testid="tool-hint">{active.hint}</span>
+        {@render guidance?.()}
+      </section>
 
-    <!-- ── Snapping ── -->
-    {#if snap}
+      <!-- ── Snapping ── -->
+      {#if snap}
+        <section class="block ruled">
+          <div class="block-head">
+            <span class="eyebrow">Snapping</span>
+            <Switch label="Snapping" checked={snap.master} onchange={() => snap.toggleMaster()} />
+          </div>
+          <div class="chips">
+            {#each SNAP_KINDS as kind (kind)}
+              <button
+                class="chip"
+                class:on={snap.master && snap.toggles[kind]}
+                disabled={!snap.master}
+                aria-pressed={snap.toggles[kind]}
+                onclick={() => snap.toggle(kind)}
+              >
+                {KIND_LABELS[kind]}
+              </button>
+            {/each}
+          </div>
+          <div class="readout">
+            <span class="row-label">Grid spacing</span>
+            <span class="value" data-testid="grid-spacing">{gridSpacing}</span>
+          </div>
+          <div class="block-head">
+            <Switch
+              label="Show guides"
+              checked={viewport.guidesVisible}
+              onchange={() => viewport.toggleGuides()}
+            />
+            {#if onClearGuides}
+              <button class="link" onclick={() => onClearGuides?.()}>Clear all guides</button>
+            {/if}
+          </div>
+        </section>
+      {/if}
+
+      <!-- ── Symmetry ── -->
       <section class="block ruled">
         <div class="block-head">
-          <span class="eyebrow">Snapping</span>
-          <Switch label="Snapping" checked={snap.master} onchange={() => snap.toggleMaster()} />
+          <span class="eyebrow">Symmetry</span>
+          <span class="meta">{symMeta}</span>
         </div>
-        <div class="chips">
-          {#each SNAP_KINDS as kind (kind)}
-            <button
-              class="chip"
-              class:on={snap.master && snap.toggles[kind]}
-              disabled={!snap.master}
-              aria-pressed={snap.toggles[kind]}
-              onclick={() => snap.toggle(kind)}
-            >
-              {KIND_LABELS[kind]}
-            </button>
-          {/each}
-        </div>
-        <div class="readout">
-          <span class="row-label">Grid spacing</span>
-          <span class="value" data-testid="grid-spacing">{gridSpacing}</span>
-        </div>
-        <div class="block-head">
-          <Switch
-            label="Show guides"
-            checked={viewport.guidesVisible}
-            onchange={() => viewport.toggleGuides()}
-          />
-          {#if onClearGuides}
-            <button class="link" onclick={() => onClearGuides?.()}>Clear all guides</button>
-          {/if}
-        </div>
-      </section>
-    {/if}
-
-    <!-- ── Symmetry ── -->
-    <section class="block ruled">
-      <div class="block-head">
-        <span class="eyebrow">Symmetry</span>
-        <span class="meta">{symMeta}</span>
-      </div>
-      {#if symmetry}
-        <div class="mode-grid" role="group" aria-label="Symmetry mode">
-          {#each SYMMETRY_MODES as m (m.mode)}
-            <button
-              class="mode"
-              class:active={symmetry.setup.mode === m.mode}
-              aria-pressed={symmetry.setup.mode === m.mode}
-              aria-label={m.title}
-              title={m.title}
-              onclick={() => symmetry.setMode(m.mode)}
-            >
-              <span aria-hidden="true">{m.glyph}</span>
-            </button>
-          {/each}
-        </div>
-
-        {#if symmetry.active}
-          <div class="sunken">
-            <label class="readout">
-              <span class="row-label">Centre x</span>
-              <span class="field">
-                <input
-                  type="number"
-                  step="1"
-                  value={showMm(symmetry.center.x)}
-                  oninput={(e) => setCenterAxis('x', e.currentTarget.value)}
-                  aria-label="Symmetry centre x"
-                />
-                <span class="unit">{viewport.unit}</span>
-              </span>
-            </label>
-            <label class="readout">
-              <span class="row-label">Centre y</span>
-              <span class="field">
-                <input
-                  type="number"
-                  step="1"
-                  value={showMm(symmetry.center.y)}
-                  oninput={(e) => setCenterAxis('y', e.currentTarget.value)}
-                  aria-label="Symmetry centre y"
-                />
-                <span class="unit">{viewport.unit}</span>
-              </span>
-            </label>
-            <label class="readout">
-              <span class="row-label">Axis angle</span>
-              <span class="field">
-                <input
-                  type="number"
-                  step="1"
-                  value={Math.round(symmetry.angleDeg)}
-                  oninput={(e) => symmetry.setAngleDeg(Number(e.currentTarget.value))}
-                  aria-label="Symmetry axis angle in degrees"
-                />
-                <span class="unit">deg</span>
-              </span>
-            </label>
-            {#if symmetry.setup.mode === 'radial'}
-              <label class="readout">
-                <span class="row-label">Fold count</span>
-                <span class="field">
-                  <input
-                    type="number"
-                    min="2"
-                    step="1"
-                    value={symmetry.count}
-                    oninput={(e) => symmetry.setCount(Number(e.currentTarget.value))}
-                    aria-label="Radial fold count"
-                  />
-                </span>
-              </label>
-              <Switch
-                label="Add mirror"
-                checked={symmetry.setup.mirror}
-                onchange={(on) => symmetry.setMirror(on)}
-              />
-            {/if}
-            <button class="ghost" onclick={() => symmetry.bake()}>Bake symmetry</button>
-          </div>
-        {/if}
-        <span class="hint">
-          Draw one sector and mirror it live across the panel. For a design with two symmetries — a
-          mirrored border around a rotated centre — draw the first, bake it, then switch mode and
-          draw the second.
-        </span>
-      {:else}
-        <span class="hint">Coming with F-052</span>
-      {/if}
-    </section>
-
-    <!-- ── Tracing ── -->
-    <section class="block ruled">
-      <div class="block-head">
-        <span class="eyebrow">Tracing</span>
-        {#if reference && onAddReference}
-          <button class="add" onclick={onAddReference} disabled={reference.busy}>
-            <ImagePlus size={13} strokeWidth={1.7} />
-            <span>Add image</span>
-          </button>
-        {/if}
-      </div>
-
-      {#if !reference}
-        <span class="hint">Reference image</span>
-      {:else}
-        {#if reference.error}
-          <span class="error" role="alert">{reference.error}</span>
-        {/if}
-        {#if referenceLayers.length === 0}
-          <span class="hint"
-            >No reference images. Add a photo or scan, then calibrate a known length before tracing.</span
-          >
-        {:else}
-          <div class="ref-rows">
-            {#each referenceLayers as layer (layer.id)}
-              <div class="ref-row" class:selected={reference.selectedId === layer.id}>
-                <button
-                  class="ref-name"
-                  onclick={() => reference.select(layer.id)}
-                  title={layer.name}
-                >
-                  <span class="thumb" aria-hidden="true"></span>
-                  <span class="ref-text">
-                    <span class="name">{layer.name}</span>
-                    <span class="meta">
-                      {Math.round(layer.opacity * 100)}%{layer.rectified
-                        ? ' · rectified'
-                        : ''}{layer.calibrated ? ' · calibrated' : ''}
-                    </span>
-                  </span>
-                </button>
-                <button
-                  class="icon-btn"
-                  aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
-                  aria-pressed={layer.visible}
-                  onclick={() => reference.toggleVisible(layer.id)}
-                >
-                  {#if layer.visible}<Eye size={14} strokeWidth={1.7} />{:else}<EyeOff
-                      size={14}
-                      strokeWidth={1.7}
-                    />{/if}
-                </button>
-                <button
-                  class="icon-btn"
-                  aria-label={layer.locked ? 'Unlock layer' : 'Lock layer'}
-                  aria-pressed={layer.locked}
-                  onclick={() => reference.toggleLock(layer.id)}
-                >
-                  {#if layer.locked}<Lock size={14} strokeWidth={1.7} />{:else}<Unlock
-                      size={14}
-                      strokeWidth={1.7}
-                    />{/if}
-                </button>
-                <button
-                  class="icon-btn"
-                  aria-label="Move layer up"
-                  onclick={() => reference.reorder(layer.id, 'up')}
-                >
-                  <ChevronUp size={14} strokeWidth={1.7} />
-                </button>
-                <button
-                  class="icon-btn"
-                  aria-label="Move layer down"
-                  onclick={() => reference.reorder(layer.id, 'down')}
-                >
-                  <ChevronDown size={14} strokeWidth={1.7} />
-                </button>
-                <button
-                  class="icon-btn danger"
-                  aria-label="Remove layer"
-                  onclick={() => reference.remove(layer.id)}
-                >
-                  <Trash2 size={14} strokeWidth={1.7} />
-                </button>
-              </div>
+        {#if symmetry}
+          <div class="mode-grid" role="group" aria-label="Symmetry mode">
+            {#each SYMMETRY_MODES as m (m.mode)}
+              <button
+                class="mode"
+                class:active={symmetry.setup.mode === m.mode}
+                aria-pressed={symmetry.setup.mode === m.mode}
+                aria-label={m.title}
+                title={m.title}
+                onclick={() => symmetry.setMode(m.mode)}
+              >
+                <span aria-hidden="true">{m.glyph}</span>
+              </button>
             {/each}
           </div>
 
-          {#if opacityTarget}
-            {@const target = opacityTarget}
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={Math.round(target.opacity * 100)}
-              aria-label="Reference opacity"
-              oninput={(e) => reference.setOpacity(target.id, e.currentTarget.valueAsNumber / 100)}
-            />
+          {#if symmetry.active}
+            <div class="sunken">
+              <label class="readout">
+                <span class="row-label">Centre x</span>
+                <span class="field">
+                  <input
+                    type="number"
+                    step="1"
+                    value={showMm(symmetry.center.x)}
+                    oninput={(e) => setCenterAxis('x', e.currentTarget.value)}
+                    aria-label="Symmetry centre x"
+                  />
+                  <span class="unit">{viewport.unit}</span>
+                </span>
+              </label>
+              <label class="readout">
+                <span class="row-label">Centre y</span>
+                <span class="field">
+                  <input
+                    type="number"
+                    step="1"
+                    value={showMm(symmetry.center.y)}
+                    oninput={(e) => setCenterAxis('y', e.currentTarget.value)}
+                    aria-label="Symmetry centre y"
+                  />
+                  <span class="unit">{viewport.unit}</span>
+                </span>
+              </label>
+              <label class="readout">
+                <span class="row-label">Axis angle</span>
+                <span class="field">
+                  <input
+                    type="number"
+                    step="1"
+                    value={Math.round(symmetry.angleDeg)}
+                    oninput={(e) => symmetry.setAngleDeg(Number(e.currentTarget.value))}
+                    aria-label="Symmetry axis angle in degrees"
+                  />
+                  <span class="unit">deg</span>
+                </span>
+              </label>
+              {#if symmetry.setup.mode === 'radial'}
+                <label class="readout">
+                  <span class="row-label">Fold count</span>
+                  <span class="field">
+                    <input
+                      type="number"
+                      min="2"
+                      step="1"
+                      value={symmetry.count}
+                      oninput={(e) => symmetry.setCount(Number(e.currentTarget.value))}
+                      aria-label="Radial fold count"
+                    />
+                  </span>
+                </label>
+                <Switch
+                  label="Add mirror"
+                  checked={symmetry.setup.mirror}
+                  onchange={(on) => symmetry.setMirror(on)}
+                />
+              {/if}
+              <button class="ghost" onclick={() => symmetry.bake()}>Bake symmetry</button>
+            </div>
+          {/if}
+          <span class="hint">
+            Draw one sector and mirror it live across the panel. For a design with two symmetries —
+            a mirrored border around a rotated centre — draw the first, bake it, then switch mode
+            and draw the second.
+          </span>
+        {:else}
+          <span class="hint">Coming with F-052</span>
+        {/if}
+      </section>
+    {/if}
+    {#if part !== 'draw'}
+      <!-- ── Tracing ── -->
+      <section class="block ruled">
+        <div class="block-head">
+          <span class="eyebrow">Tracing</span>
+          {#if reference && onAddReference}
+            <button class="add" onclick={onAddReference} disabled={reference.busy}>
+              <ImagePlus size={13} strokeWidth={1.7} />
+              <span>Add image</span>
+            </button>
+          {/if}
+        </div>
+
+        {#if !reference}
+          <span class="hint">Reference image</span>
+        {:else}
+          {#if reference.error}
+            <span class="error" role="alert">{reference.error}</span>
+          {/if}
+          {#if referenceLayers.length === 0}
+            <span class="hint"
+              >No reference images. Add a photo or scan, then calibrate a known length before
+              tracing.</span
+            >
+          {:else}
+            <div class="ref-rows">
+              {#each referenceLayers as layer (layer.id)}
+                <div class="ref-row" class:selected={reference.selectedId === layer.id}>
+                  <button
+                    class="ref-name"
+                    onclick={() => reference.select(layer.id)}
+                    title={layer.name}
+                  >
+                    <span class="thumb" aria-hidden="true"></span>
+                    <span class="ref-text">
+                      <span class="name">{layer.name}</span>
+                      <span class="meta">
+                        {Math.round(layer.opacity * 100)}%{layer.rectified
+                          ? ' · rectified'
+                          : ''}{layer.calibrated ? ' · calibrated' : ''}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    class="icon-btn"
+                    aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
+                    aria-pressed={layer.visible}
+                    onclick={() => reference.toggleVisible(layer.id)}
+                  >
+                    {#if layer.visible}<Eye size={14} strokeWidth={1.7} />{:else}<EyeOff
+                        size={14}
+                        strokeWidth={1.7}
+                      />{/if}
+                  </button>
+                  <button
+                    class="icon-btn"
+                    aria-label={layer.locked ? 'Unlock layer' : 'Lock layer'}
+                    aria-pressed={layer.locked}
+                    onclick={() => reference.toggleLock(layer.id)}
+                  >
+                    {#if layer.locked}<Lock size={14} strokeWidth={1.7} />{:else}<Unlock
+                        size={14}
+                        strokeWidth={1.7}
+                      />{/if}
+                  </button>
+                  <button
+                    class="icon-btn"
+                    aria-label="Move layer up"
+                    onclick={() => reference.reorder(layer.id, 'up')}
+                  >
+                    <ChevronUp size={14} strokeWidth={1.7} />
+                  </button>
+                  <button
+                    class="icon-btn"
+                    aria-label="Move layer down"
+                    onclick={() => reference.reorder(layer.id, 'down')}
+                  >
+                    <ChevronDown size={14} strokeWidth={1.7} />
+                  </button>
+                  <button
+                    class="icon-btn danger"
+                    aria-label="Remove layer"
+                    onclick={() => reference.remove(layer.id)}
+                  >
+                    <Trash2 size={14} strokeWidth={1.7} />
+                  </button>
+                </div>
+              {/each}
+            </div>
+
+            {#if opacityTarget}
+              {@const target = opacityTarget}
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={Math.round(target.opacity * 100)}
+                aria-label="Reference opacity"
+                oninput={(e) =>
+                  reference.setOpacity(target.id, e.currentTarget.valueAsNumber / 100)}
+              />
+            {/if}
           {/if}
         {/if}
-      {/if}
-    </section>
+      </section>
+    {/if}
   {/if}
 </div>
 

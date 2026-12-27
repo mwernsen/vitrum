@@ -11,6 +11,7 @@
 
   interface Props {
     /** The sunlight-simulation controller (F-054). Absent ⇒ the panel stays a placeholder. */
+    part?: 'sun' | 'lighting' | 'all'
     light?: LightController
     /** Whether the light view is the active view. When false, a hint invites switching to it. */
     lightViewActive?: boolean
@@ -18,7 +19,7 @@
     onEnterLightView?: () => void
   }
 
-  let { light, lightViewActive = false, onEnterLightView }: Props = $props()
+  let { part = 'all', light, lightViewActive = false, onEnterLightView }: Props = $props()
 
   const MODES: { label: string; value: LightMode }[] = [
     { label: 'Manual', value: 'manual' },
@@ -60,228 +61,231 @@
       </button>
     {/if}
 
-    <Tabs items={MODES} value={s.mode} onchange={(v) => light.patch({ mode: v as LightMode })} />
+    {#if part !== 'lighting'}
+      <Tabs items={MODES} value={s.mode} onchange={(v) => light.patch({ mode: v as LightMode })} />
 
-    {#if s.mode === 'manual'}
-      <SunDome
-        azimuthDeg={light.effectiveManualAz}
-        elevationDeg={light.effectiveManualEl}
-        caption={sun.frontal ? 'Frontal' : undefined}
-        onScrub={(az, el) => light.scrubManualSun(az, el)}
-        onCommit={() => light.commitManualSun()}
-      />
-
-      <label class="slider">
-        <span class="slider-label">
-          Intensity
-          <span class="slider-value">{Math.round(s.intensity * 100)}%</span>
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          value={s.intensity}
-          onchange={(e) => light.patch({ intensity: Number(e.currentTarget.value) })}
-          aria-label="Light intensity"
+      {#if s.mode === 'manual'}
+        <SunDome
+          azimuthDeg={light.effectiveManualAz}
+          elevationDeg={light.effectiveManualEl}
+          caption={sun.frontal ? 'Frontal' : undefined}
+          onScrub={(az, el) => light.scrubManualSun(az, el)}
+          onCommit={() => light.commitManualSun()}
         />
-      </label>
 
-      <label class="slider">
-        <span class="slider-label">
-          Temperature
-          <span class="slider-value">{Math.round(s.temperatureK)} K</span>
-        </span>
-        <input
-          type="range"
-          min="2000"
-          max="8000"
-          step="100"
-          value={s.temperatureK}
-          onchange={(e) => light.patch({ temperatureK: Number(e.currentTarget.value) })}
-          aria-label="Colour temperature"
-        />
-      </label>
-    {:else}
-      <div class="grid">
-        <label class="num">
-          <span class="num-label">Latitude</span>
-          <span class="num-field">
-            <input
-              type="number"
-              step="0.1"
-              min="-90"
-              max="90"
-              value={s.latitudeDeg}
-              onchange={(e) => light.patch({ latitudeDeg: Number(e.currentTarget.value) })}
-              aria-label="Latitude"
-            />
-            <span class="unit">°</span>
-          </span>
-        </label>
-        <label class="num">
-          <span class="num-label">Longitude</span>
-          <span class="num-field">
-            <input
-              type="number"
-              step="0.1"
-              min="-180"
-              max="180"
-              value={s.longitudeDeg}
-              onchange={(e) => light.patch({ longitudeDeg: Number(e.currentTarget.value) })}
-              aria-label="Longitude"
-            />
-            <span class="unit">°</span>
-          </span>
-        </label>
-      </div>
-
-      <label class="slider">
-        <span class="slider-label">
-          Facade orientation
-          <span class="slider-value">{Math.round(s.facadeAzimuthDeg)}°</span>
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="359"
-          step="1"
-          value={s.facadeAzimuthDeg}
-          onchange={(e) => light.patch({ facadeAzimuthDeg: Number(e.currentTarget.value) })}
-          aria-label="Facade orientation"
-        />
-      </label>
-
-      <label class="slider">
-        <span class="slider-label">
-          Tilt
-          <span class="slider-value">{Math.round(s.tiltDeg)}°</span>
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="90"
-          step="1"
-          value={s.tiltDeg}
-          onchange={(e) => light.patch({ tiltDeg: Number(e.currentTarget.value) })}
-          aria-label="Tilt"
-        />
-      </label>
-
-      <label class="slider">
-        <span class="slider-label">
-          Day
-          <span class="slider-value">{dayLabel(light.effectiveDay)}</span>
-        </span>
-        <input
-          type="range"
-          min="1"
-          max="365"
-          step="1"
-          value={light.effectiveDay}
-          oninput={(e) => light.scrubToDay(Number(e.currentTarget.value))}
-          onchange={() => light.commitDay()}
-          aria-label="Day of year"
-        />
-      </label>
-
-      <div class="time-row">
-        <label class="slider grow">
+        <label class="slider">
           <span class="slider-label">
-            Time of day
-            <span class="slider-value">{timeLabel(light.effectiveMinutes)}</span>
+            Intensity
+            <span class="slider-value">{Math.round(s.intensity * 100)}%</span>
           </span>
           <input
             type="range"
             min="0"
-            max="1439"
-            step="1"
-            value={light.effectiveMinutes}
-            oninput={(e) => light.scrubToMinutes(Number(e.currentTarget.value))}
-            onchange={() => light.commitMinutes()}
-            aria-label="Time of day"
+            max="1"
+            step="0.01"
+            value={s.intensity}
+            onchange={(e) => light.patch({ intensity: Number(e.currentTarget.value) })}
+            aria-label="Light intensity"
           />
         </label>
-        <button
-          class="play"
-          onclick={() => light.togglePlay()}
-          aria-label={light.playing ? 'Pause day-lapse' : 'Play day-lapse'}
-          aria-pressed={light.playing}
-        >
-          {#if light.playing}<Pause size={16} strokeWidth={1.8} />{:else}<Play
-              size={16}
-              strokeWidth={1.8}
-            />{/if}
-        </button>
-      </div>
 
-      <div class="presets">
-        {#each SEASON_PRESETS as preset (preset.label)}
-          <button class="preset" onclick={() => light.patch({ dayOfYear: preset.dayOfYear })}>
-            {preset.label}
+        <label class="slider">
+          <span class="slider-label">
+            Temperature
+            <span class="slider-value">{Math.round(s.temperatureK)} K</span>
+          </span>
+          <input
+            type="range"
+            min="2000"
+            max="8000"
+            step="100"
+            value={s.temperatureK}
+            onchange={(e) => light.patch({ temperatureK: Number(e.currentTarget.value) })}
+            aria-label="Colour temperature"
+          />
+        </label>
+      {:else}
+        <div class="grid">
+          <label class="num">
+            <span class="num-label">Latitude</span>
+            <span class="num-field">
+              <input
+                type="number"
+                step="0.1"
+                min="-90"
+                max="90"
+                value={s.latitudeDeg}
+                onchange={(e) => light.patch({ latitudeDeg: Number(e.currentTarget.value) })}
+                aria-label="Latitude"
+              />
+              <span class="unit">°</span>
+            </span>
+          </label>
+          <label class="num">
+            <span class="num-label">Longitude</span>
+            <span class="num-field">
+              <input
+                type="number"
+                step="0.1"
+                min="-180"
+                max="180"
+                value={s.longitudeDeg}
+                onchange={(e) => light.patch({ longitudeDeg: Number(e.currentTarget.value) })}
+                aria-label="Longitude"
+              />
+              <span class="unit">°</span>
+            </span>
+          </label>
+        </div>
+
+        <label class="slider">
+          <span class="slider-label">
+            Facade orientation
+            <span class="slider-value">{Math.round(s.facadeAzimuthDeg)}°</span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="359"
+            step="1"
+            value={s.facadeAzimuthDeg}
+            onchange={(e) => light.patch({ facadeAzimuthDeg: Number(e.currentTarget.value) })}
+            aria-label="Facade orientation"
+          />
+        </label>
+
+        <label class="slider">
+          <span class="slider-label">
+            Tilt
+            <span class="slider-value">{Math.round(s.tiltDeg)}°</span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="90"
+            step="1"
+            value={s.tiltDeg}
+            onchange={(e) => light.patch({ tiltDeg: Number(e.currentTarget.value) })}
+            aria-label="Tilt"
+          />
+        </label>
+
+        <label class="slider">
+          <span class="slider-label">
+            Day
+            <span class="slider-value">{dayLabel(light.effectiveDay)}</span>
+          </span>
+          <input
+            type="range"
+            min="1"
+            max="365"
+            step="1"
+            value={light.effectiveDay}
+            oninput={(e) => light.scrubToDay(Number(e.currentTarget.value))}
+            onchange={() => light.commitDay()}
+            aria-label="Day of year"
+          />
+        </label>
+
+        <div class="time-row">
+          <label class="slider grow">
+            <span class="slider-label">
+              Time of day
+              <span class="slider-value">{timeLabel(light.effectiveMinutes)}</span>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="1439"
+              step="1"
+              value={light.effectiveMinutes}
+              oninput={(e) => light.scrubToMinutes(Number(e.currentTarget.value))}
+              onchange={() => light.commitMinutes()}
+              aria-label="Time of day"
+            />
+          </label>
+          <button
+            class="play"
+            onclick={() => light.togglePlay()}
+            aria-label={light.playing ? 'Pause day-lapse' : 'Play day-lapse'}
+            aria-pressed={light.playing}
+          >
+            {#if light.playing}<Pause size={16} strokeWidth={1.8} />{:else}<Play
+                size={16}
+                strokeWidth={1.8}
+              />{/if}
           </button>
-        {/each}
+        </div>
+
+        <div class="presets">
+          {#each SEASON_PRESETS as preset (preset.label)}
+            <button class="preset" onclick={() => light.patch({ dayOfYear: preset.dayOfYear })}>
+              {preset.label}
+            </button>
+          {/each}
+        </div>
+
+        <Switch
+          label="Overcast"
+          checked={s.overcast}
+          onchange={(on) => light.patch({ overcast: on })}
+        />
+
+        <p class="readout" aria-label="Sun readout">
+          Sun {sun.aboveHorizon ? 'up' : 'below horizon'} · azimuth
+          <span class="mono">{Math.round(sun.azimuthDeg)}°</span> · elevation
+          <span class="mono">{Math.round(sun.elevationDeg)}°</span>
+        </p>
+      {/if}
+    {/if}
+    {#if part !== 'sun'}
+      <div class="section">
+        <span class="eyebrow">Solar halo</span>
+        <label class="slider">
+          <span class="slider-label">
+            Intensity
+            <span class="slider-value">{Math.round(s.haloIntensity * 100)}%</span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={s.haloIntensity}
+            onchange={(e) => light.patch({ haloIntensity: Number(e.currentTarget.value) })}
+            aria-label="Solar halo intensity"
+          />
+        </label>
+        <label class="slider">
+          <span class="slider-label">
+            Concentration
+            <span class="slider-value">{Math.round(s.haloConcentration * 100)}%</span>
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={s.haloConcentration}
+            onchange={(e) => light.patch({ haloConcentration: Number(e.currentTarget.value) })}
+            aria-label="Solar halo concentration"
+          />
+        </label>
       </div>
 
-      <Switch
-        label="Overcast"
-        checked={s.overcast}
-        onchange={(on) => light.patch({ overcast: on })}
-      />
-
-      <p class="readout" aria-label="Sun readout">
-        Sun {sun.aboveHorizon ? 'up' : 'below horizon'} · azimuth
-        <span class="mono">{Math.round(sun.azimuthDeg)}°</span> · elevation
-        <span class="mono">{Math.round(sun.elevationDeg)}°</span>
-      </p>
+      <div class="section toggles">
+        <Switch
+          label="Photo grain"
+          checked={s.photoGrain}
+          onchange={(on) => light.patch({ photoGrain: on })}
+        />
+        <Switch
+          label="Textures"
+          checked={s.showTextures}
+          onchange={(on) => light.patch({ showTextures: on })}
+        />
+      </div>
     {/if}
-
-    <div class="section">
-      <span class="eyebrow">Solar halo</span>
-      <label class="slider">
-        <span class="slider-label">
-          Intensity
-          <span class="slider-value">{Math.round(s.haloIntensity * 100)}%</span>
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          value={s.haloIntensity}
-          onchange={(e) => light.patch({ haloIntensity: Number(e.currentTarget.value) })}
-          aria-label="Solar halo intensity"
-        />
-      </label>
-      <label class="slider">
-        <span class="slider-label">
-          Concentration
-          <span class="slider-value">{Math.round(s.haloConcentration * 100)}%</span>
-        </span>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          value={s.haloConcentration}
-          onchange={(e) => light.patch({ haloConcentration: Number(e.currentTarget.value) })}
-          aria-label="Solar halo concentration"
-        />
-      </label>
-    </div>
-
-    <div class="section toggles">
-      <Switch
-        label="Photo grain"
-        checked={s.photoGrain}
-        onchange={(on) => light.patch({ photoGrain: on })}
-      />
-      <Switch
-        label="Textures"
-        checked={s.showTextures}
-        onchange={(on) => light.patch({ showTextures: on })}
-      />
-    </div>
   </div>
 {:else}
   <div class="placeholder">

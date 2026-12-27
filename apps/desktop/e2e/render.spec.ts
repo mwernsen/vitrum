@@ -75,14 +75,12 @@ test('render view: switch live, edit in render mode, export a PNG snapshot', asy
   await closeDebug()
 
   // Switch to the Render view: the WebGL glass layer goes live (visible, no longer .hidden).
-  await window.getByRole('tab', { name: 'Render', exact: true }).click()
+  await window.getByRole('tab', { name: 'Glass preview', exact: true }).click()
   const glass = window.locator('canvas.glass-render')
   await expect(glass).toBeVisible()
 
-  // FR-3: edit the geometry while in render mode — a division line adds one segment live. The tools
-  // live in the Draw section (Cockpit v2), which stays available in the render view because render
-  // is editable; picking Line also exits the paint mode left active from painting above.
-  await window.getByRole('button', { name: 'Draw', exact: true }).click()
+  // Geometry edits are explicitly routed to Design and return to the preview.
+  await window.getByRole('button', { name: 'Edit seams in Design ↗' }).click()
   await window.getByRole('button', { name: 'Line (L)', exact: true }).click()
   await window.mouse.click(...at(240, 140))
   await window.mouse.dblclick(...at(240, 280))
@@ -92,6 +90,7 @@ test('render view: switch live, edit in render mode, export a PNG snapshot', asy
     .toBeGreaterThan(before)
   await closeDebug()
 
+  await window.getByRole('button', { name: '← Back to Glass preview' }).click()
   // Export a PNG snapshot of the render (F-053 scope: portfolio/client image).
   await rm(pngPath, { force: true })
   await window.getByRole('button', { name: 'Export', exact: true }).click()

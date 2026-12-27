@@ -1,6 +1,6 @@
 <script lang="ts">
   import { collectionOptions, collectionGlasses, chip } from './catalogs'
-  let collection = $state('')
+  import { PaletteState } from './PaletteState.svelte'
 
   import {
     filterGlasses,
@@ -25,6 +25,7 @@
 
   interface Props {
     /** The global glass library (F-022). */
+    session?: PaletteState
     library: Glass[]
     libraryActions: GlassScopeActions
     onImport?: () => void
@@ -48,6 +49,7 @@
   }
 
   let {
+    session = new PaletteState(),
     library,
     libraryActions,
     onImport,
@@ -62,13 +64,12 @@
 
   const hasProject = $derived(project !== undefined && projectActions !== undefined)
 
-  let scope = $state<'library' | 'project'>('library')
-
-  let query = $state('')
-  let hue = $state<HueBucket | ''>('')
-  let transparency = $state<TransparencyClass | ''>('')
-  let texture = $state<TextureTag | ''>('')
-
+  const scope = $derived(session.scope)
+  const collection = $derived(session.collection)
+  const query = $derived(session.query)
+  const hue = $derived(session.hue)
+  const transparency = $derived(session.transparency)
+  const texture = $derived(session.texture)
   const filter = $derived(toGlassFilter({ query, hue, transparency, texture }))
 
   const supplier = $derived(scope === 'library' && collection !== '')
@@ -113,7 +114,7 @@
 
   function onSave(glass: Glass): void {
     activeActions.upsert(glass)
-    if (supplier) collection = ''
+    if (supplier) session.collection = ''
     editorOpen = false
   }
 
@@ -146,13 +147,18 @@
           { value: 'project', label: 'Project' },
         ]}
         value={scope}
-        onchange={(v) => (scope = v as 'library' | 'project')}
+        onchange={(v) => (session.scope = v as 'library' | 'project')}
       />
     {/if}
     <Button size="sm" variant="secondary" onclick={openNew}>New glass</Button>
   </div>
 
-  <Input size="sm" placeholder="Search glass…" value={query} onchange={(v) => (query = v)} />
+  <Input
+    size="sm"
+    placeholder="Search glass…"
+    value={query}
+    onchange={(v) => (session.query = v)}
+  />
 
   <div class="filters">
     {#if scope === 'library'}
@@ -161,7 +167,7 @@
         label="Collection"
         options={collectionOptions}
         value={collection}
-        onchange={(v) => (collection = v)}
+        onchange={(v) => (session.collection = v)}
       />
       {#if supplier}<small>Estimates only. Check a glass sample.</small>{/if}
     {/if}
@@ -169,20 +175,20 @@
       size="sm"
       options={HUE_OPTIONS}
       value={hue}
-      onchange={(v) => (hue = v as HueBucket | '')}
+      onchange={(v) => (session.hue = v as HueBucket | '')}
     />
     <Select
       size="sm"
       options={TEXTURE_OPTIONS}
       value={texture}
-      onchange={(v) => (texture = v as TextureTag | '')}
+      onchange={(v) => (session.texture = v as TextureTag | '')}
     />
     <div class="transparency">
       <Select
         size="sm"
         options={TRANSPARENCY_OPTIONS}
         value={transparency}
-        onchange={(v) => (transparency = v as TransparencyClass | '')}
+        onchange={(v) => (session.transparency = v as TransparencyClass | '')}
       />
     </div>
   </div>

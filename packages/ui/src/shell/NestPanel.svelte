@@ -9,6 +9,7 @@
 
   interface Props {
     /** The sheet-nesting controller (F-057). */
+    part?: 'sheets' | 'grain' | 'all'
     nest: NestController
     /** Project glasses, for display names, swatch colour and grain. */
     glasses: Readonly<Record<GlassId, Glass>>
@@ -16,7 +17,7 @@
     unit: LengthUnit
   }
 
-  let { nest, glasses, unit }: Props = $props()
+  let { part = 'all', nest, glasses, unit }: Props = $props()
 
   /** Which glass row is expanded. One at a time, so the stock choice stays a focused decision. */
   let open = $state<GlassId | null>(null)
@@ -124,7 +125,7 @@
 -->
 <section class="nest-panel" aria-label="Nesting">
   <header class="head">
-    <h2>Nest</h2>
+    <h2>{part === 'grain' ? 'Grain & spacing' : 'Sheets'}</h2>
     <span class="total">{sheetsTotalLabel}</span>
   </header>
 
@@ -168,37 +169,37 @@
   {/each}
 
   <div class="block">
-    <div class="eyebrow">Arrangement</div>
-    <div class="segmented" role="group" aria-label="Placement order">
-      {#each STRATEGIES as s (s.id)}
-        <button
-          type="button"
-          class="seg"
-          class:active={nest.settings.strategy === s.id}
-          title={s.hint}
-          aria-pressed={nest.settings.strategy === s.id}
-          onclick={() => nest.setStrategy(s.id)}
-        >
-          {s.label}
-        </button>
-      {/each}
-    </div>
-    <p class="hint">{strategyHint}</p>
-
-    <div class="allowance">
-      <label for="nest-allowance">Cut allowance</label>
-      <div class="stepper">
-        <button type="button" aria-label="Less cut allowance" onclick={() => stepAllowance(-1)}>
-          −
-        </button>
-        <span id="nest-allowance">{formatLength(nest.settings.spacingMm, unit)}</span>
-        <button type="button" aria-label="More cut allowance" onclick={() => stepAllowance(1)}>
-          +
-        </button>
+    {#if part !== 'sheets'}<div class="eyebrow">Arrangement</div>
+      <div class="segmented" role="group" aria-label="Placement order">
+        {#each STRATEGIES as s (s.id)}
+          <button
+            type="button"
+            class="seg"
+            class:active={nest.settings.strategy === s.id}
+            title={s.hint}
+            aria-pressed={nest.settings.strategy === s.id}
+            onclick={() => nest.setStrategy(s.id)}
+          >
+            {s.label}
+          </button>
+        {/each}
       </div>
-      <span class="aside">saw + grozing</span>
-    </div>
+      <p class="hint">{strategyHint}</p>
 
+      <div class="allowance">
+        <label for="nest-allowance">Cut allowance</label>
+        <div class="stepper">
+          <button type="button" aria-label="Less cut allowance" onclick={() => stepAllowance(-1)}>
+            −
+          </button>
+          <span id="nest-allowance">{formatLength(nest.settings.spacingMm, unit)}</span>
+          <button type="button" aria-label="More cut allowance" onclick={() => stepAllowance(1)}>
+            +
+          </button>
+        </div>
+        <span class="aside">saw + grozing</span>
+      </div>
+    {/if}
     <div class="actions">
       {#if nest.running}
         <Button size="sm" variant="secondary" onclick={() => nest.cancel()}>Cancel</Button>
@@ -223,7 +224,7 @@
 
   <div class="block">
     <div class="block-head">
-      <div class="eyebrow">Sheet stock per glass</div>
+      <div class="eyebrow">{part === 'grain' ? 'Grain per glass' : 'Sheet stock per glass'}</div>
       <span class="aside">{rows.length} glass{rows.length === 1 ? '' : 'es'}</span>
     </div>
 
@@ -282,24 +283,24 @@
 
             {#if expanded}
               <div class="glass-body">
-                <Select
-                  size="sm"
-                  label="Stock size"
-                  options={row.options.map((s) => ({
-                    value: sheetKey(s),
-                    label: s.label ? `${s.label} — ${dims(s)}` : dims(s),
-                  }))}
-                  value={sheetKey(row.config.sheet)}
-                  onchange={(v) => onSheet(row.id, v, row.options)}
-                />
-                <Select
-                  size="sm"
-                  label="Rotation"
-                  options={ROTATION_OPTIONS}
-                  value={row.config.rotation}
-                  onchange={(v) => nest.setGlassRotation(row.id, v as NestRotationPolicy)}
-                />
-                <p class="grain">{row.grain}</p>
+                {#if part !== 'grain'}<Select
+                    size="sm"
+                    label="Stock size"
+                    options={row.options.map((s) => ({
+                      value: sheetKey(s),
+                      label: s.label ? `${s.label} — ${dims(s)}` : dims(s),
+                    }))}
+                    value={sheetKey(row.config.sheet)}
+                    onchange={(v) => onSheet(row.id, v, row.options)}
+                  />
+                {/if}{#if part !== 'sheets'}<Select
+                    size="sm"
+                    label="Rotation"
+                    options={ROTATION_OPTIONS}
+                    value={row.config.rotation}
+                    onchange={(v) => nest.setGlassRotation(row.id, v as NestRotationPolicy)}
+                  />
+                  <p class="grain">{row.grain}</p>{/if}
               </div>
             {/if}
           </div>
@@ -337,6 +338,11 @@
     color: var(--text-muted);
   }
 
+  .nest-panel > p:not(.error) {
+    margin: 0 20px 10px;
+    font: var(--text-small);
+    color: var(--text-muted);
+  }
   .error {
     margin: 0 20px 16px;
     font: var(--text-small);

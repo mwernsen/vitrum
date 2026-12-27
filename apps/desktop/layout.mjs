@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { build, preview } from 'vite'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -71,7 +72,9 @@ try {
           const intentional = el.matches(
             '.chip-wrap:has(.popover),.ic:has(.badge),.bar:has(.handle),.stage:has(> .bar),.drawer > .body:not(.pad)',
           )
-          if (dx > 1 && !intentional && css.textOverflow !== 'ellipsis')
+          // Zoomed reference geometry may extend past the canvas only within its clipped layer.
+          const clippedReference = el.matches('.reference-overlay') && css.overflowX === 'clip'
+          if (dx > 1 && !intentional && !clippedReference && css.textOverflow !== 'ellipsis')
             errors.push(label + ' +' + dx)
           if (
             el.matches(
@@ -106,7 +109,12 @@ try {
           'Quote',
           'trace',
           'export',
-          'Render',
+          'Glass preview',
+          'Sheet layout',
+          'Texture',
+          'Sunlight',
+          'Grain',
+          'Pattern',
           'glass editor',
           'Bill of materials',
         ].includes(state)
@@ -140,6 +148,40 @@ try {
     await click('Try a sample')
     await page.locator('.shell').waitFor()
     await audit('draw')
+    // Verify that workspace changes suspend editing and restore meaningful state.
+    const view = (name) => page.getByRole('tab', { name, exact: true }).click()
+    const zoom = () => page.getByLabel('Zoom level').innerText()
+    await click('Line (L)')
+    await click('Zoom in')
+    const designZoom = await zoom()
+    await view('Glass preview')
+    await click('Zoom to fit')
+    const previewZoom = await zoom()
+    await click('Texture')
+    const canvas = page.locator('.canvas .stack')
+    const box = await canvas.boundingBox()
+    assert.ok(box)
+    await canvas.click({ position: { x: box.width * 0.46, y: box.height * 0.35 } })
+    await click('↷ Right 90°')
+    const angle = page.getByLabel('Rotation (deg)')
+    assert.equal(await angle.inputValue(), '90')
+    await view('Sheet layout')
+    await page.keyboard.press('r')
+    await click('Edit seams in Design ↗')
+    assert.equal(await zoom(), designZoom)
+    assert.equal(
+      await page.getByRole('button', { name: 'Line (L)' }).getAttribute('aria-pressed'),
+      'true',
+    )
+    await click('← Back to Sheet layout')
+    await view('Glass preview')
+    assert.equal(await zoom(), previewZoom)
+    assert.equal(await angle.inputValue(), '90')
+    await click('Undo')
+    await click('Glass')
+    await view('Design')
+    await click('Zoom out')
+    await page.keyboard.press('Escape')
     await page.locator('.topbar .tooltip').first().hover()
     await audit('toolbar tooltip')
     for (const selector of [
@@ -151,7 +193,7 @@ try {
       await audit(selector)
       await page.keyboard.press('Escape')
     }
-    for (const section of ['Glass', 'Check', 'Make', 'Cost', 'History', 'Draw']) {
+    for (const section of ['Glass', 'Checks', 'Estimate', 'Versions', 'Draw', 'Tracing']) {
       await click(section)
       if (section === 'Glass') {
         await page.getByLabel('Collection', { exact: true }).selectOption('oceanside')
@@ -163,7 +205,7 @@ try {
         await page.getByRole('tab', { name: 'Project', exact: true }).click()
         await audit('project palette')
       }
-      if (section === 'History') {
+      if (section === 'Versions') {
         await click('Save version…')
         await audit('version')
         await page.getByPlaceholder('e.g. client draft 2').fill('LongName'.repeat(12))
@@ -215,9 +257,31 @@ try {
     await page.getByLabel('Autotrace preview').waitFor()
     await audit('trace')
     await page.keyboard.press('Escape')
-    for (const mode of ['Cartoon', 'Render', 'Light', 'Nest', 'Design']) {
+    for (const mode of ['Pattern', 'Glass preview', 'Sunlight', 'Sheet layout', 'Design']) {
       await page.getByRole('tab', { name: mode, exact: true }).click()
+      if (mode === 'Glass preview') {
+        await page.getByRole('tab', { name: 'Library', exact: true }).click()
+        if ((await page.getByLabel('Collection', { exact: true }).inputValue()) !== 'oceanside')
+          throw Error('Lost supplier collection')
+      }
       await audit(mode)
+      const task = {
+        Pattern: 'Print',
+        'Glass preview': 'Texture',
+        Sunlight: 'Lighting',
+        'Sheet layout': 'Grain',
+      }[mode]
+      if (task) {
+        await click(task)
+        await audit(task)
+      }
+      if (mode === 'Sheet layout') {
+        await click('Checks')
+        await audit('sheet checks')
+        await click('Edit seams in Design ↗')
+        await click('← Back to Sheet layout')
+        await click('Sheets')
+      }
     }
     await click('Cutting list')
     for (const name of ['Cutting list', 'Bill of materials', 'Quote']) {

@@ -58,7 +58,7 @@ test('flags a design larger than the ordered panel and clears it', async () => {
 
   // Run the checks and read the violation. Scope to the queue: Cockpit v2 also promotes the top
   // violation into a "Fix next" card, so the title appears twice.
-  await window.getByRole('button', { name: 'Check' }).click()
+  await window.getByRole('button', { name: 'Checks' }).click()
   await window.getByRole('button', { name: 'Run checks' }).click()
   const queue = window.getByLabel('Violations')
   const row = queue.getByText('Exceeds panel')
@@ -94,7 +94,7 @@ test('measures the finished panel, so a design drawn to the ordered size is an e
   const window = await app.firstWindow()
   await expect(window.getByTestId('document-chip')).toContainText('Panel fit')
 
-  await window.getByRole('button', { name: 'Check' }).click()
+  await window.getByRole('button', { name: 'Checks' }).click()
   await window.getByRole('button', { name: 'Run checks' }).click()
   const queue = window.getByLabel('Violations')
   await expect(queue.getByText('Exceeds panel')).toBeVisible()

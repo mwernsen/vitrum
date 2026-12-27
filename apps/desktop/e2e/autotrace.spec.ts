@@ -74,7 +74,7 @@ test('autotraces a calibrated reference image into the document and undoes it in
   await closePalette()
 
   // Place the reference image: the Draw dock section owns tracing aids (Cockpit v2).
-  await window.getByRole('button', { name: 'Draw' }).click()
+  await window.getByRole('button', { name: 'Tracing' }).click()
   await window.getByRole('button', { name: /add image/i }).click()
   await expect(window.getByText('cartoon-scan')).toBeVisible()
 

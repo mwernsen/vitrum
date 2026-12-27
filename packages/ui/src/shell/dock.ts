@@ -1,35 +1,31 @@
-// The docked side panel (Cockpit v2). Sections are named after the *task* the maker is doing, not
-// the feature that implements it: Draw, Glass, Check, Make, Cost, History. The activity rail is the
-// sole switcher — clicking a rail item swaps what is docked, there are no tabs.
-//
-// "draw" owns the drawing tools (F-011), snapping (F-012), live symmetry (F-052) and the tracing
-// underlay (F-051) — the geometry aids that used to be scattered across a floating palette, the
-// status bar and the old Layers junk-drawer. "glass" is the palette + library (F-022/F-023).
-// "check" is the design-rule queue (F-030/F-031). "make" is piece numbering (F-040) plus the links
-// that open the bench outputs in the bottom drawer (F-041/F-042). "cost" is the estimate + quote
-// builder (F-056). "history" is the version browser and sharing (F-055).
-//
-// Overlay visibility moved to the canvas "Overlays" chip, technique (F-021) to the top-bar document
-// chip, and the cutting list / BOM / quote tables to the bottom drawer, where they get real width.
-// The light simulation (F-054) and sheet nesting (F-057) are views, not sections — their controls
-// live in the inspector alongside the view they belong to.
-export type DockSection = 'draw' | 'glass' | 'check' | 'make' | 'cost' | 'history'
+import Draw from 'lucide-svelte/icons/pen-tool'
+import Glass from 'lucide-svelte/icons/square-stack'
+import Trace from 'lucide-svelte/icons/image'
+import Make from 'lucide-svelte/icons/list-ordered'
+import Print from 'lucide-svelte/icons/printer'
+import Texture from 'lucide-svelte/icons/rotate-cw'
+import Sun from 'lucide-svelte/icons/sun'
+import Lighting from 'lucide-svelte/icons/sliders-horizontal'
+import Sheets from 'lucide-svelte/icons/layout-grid'
+import Grain from 'lucide-svelte/icons/align-horizontal-distribute-center'
+import Check from 'lucide-svelte/icons/shield-check'
+import Cost from 'lucide-svelte/icons/circle-dollar-sign'
+import History from 'lucide-svelte/icons/history'
 
-export interface DockSectionMeta {
-  id: DockSection
-  /** Label shown in the dock header and under the rail icon. */
-  label: string
-  /** Whether the section has live content today, vs. an "arrives with F-0XX" placeholder. */
-  live: boolean
-  /** For placeholder sections: the roadmap feature that will fill it. */
-  feature?: string
+export const sections = {
+  draw: { label: 'Draw', heading: 'Draw', icon: Draw },
+  glass: { label: 'Glass', heading: 'Glass', icon: Glass },
+  trace: { label: 'Tracing', heading: 'Tracing', icon: Trace },
+  make: { label: 'Number', heading: 'Number pieces', icon: Make },
+  print: { label: 'Print', heading: 'Print pattern', icon: Print },
+  texture: { label: 'Texture', heading: 'Texture placement', icon: Texture },
+  sun: { label: 'Sun', heading: 'Sun position', icon: Sun },
+  lighting: { label: 'Lighting', heading: 'Lighting effects', icon: Lighting },
+  sheets: { label: 'Sheets', heading: 'Sheets', icon: Sheets },
+  grain: { label: 'Grain', heading: 'Grain & spacing', icon: Grain },
+  check: { label: 'Checks', heading: 'Checks', icon: Check },
+  cost: { label: 'Estimate', heading: 'Costs & quote', icon: Cost },
+  history: { label: 'Versions', heading: 'Saved versions', icon: History },
 }
-
-export const DOCK_SECTIONS: DockSectionMeta[] = [
-  { id: 'draw', label: 'Draw', live: true },
-  { id: 'glass', label: 'Glass', live: true },
-  { id: 'check', label: 'Check', live: true },
-  { id: 'make', label: 'Make', live: true },
-  { id: 'cost', label: 'Cost', live: true },
-  { id: 'history', label: 'History', live: true },
-]
+export type DockSection = keyof typeof sections
+export const projectSections: DockSection[] = ['check', 'cost', 'history']

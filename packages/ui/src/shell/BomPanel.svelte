@@ -165,7 +165,7 @@
         <strong>Buy {formatAreaLarge(buyArea, unit)} across {assigned.length} glass types</strong>
         <span class="note"
           >Includes {pct(factors.glassWaste)}% waste. {sheetCount} sheets by area for glass with known
-          stock sizes. Check the fit in Nest.</span
+          stock sizes. Check the fit in Sheet layout.</span
         >
         {#if missing}<span class="note"
             >{missing} pieces without glass excluded from the purchase total.</span

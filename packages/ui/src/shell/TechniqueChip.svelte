@@ -34,8 +34,12 @@
 
   const interactive = $derived(!!doc && !!execute)
 
+  let trigger: HTMLButtonElement
   function onWindowKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && open) open = false
+    if (event.key === 'Escape' && open) {
+      open = false
+      trigger.focus()
+    }
   }
 </script>
 
@@ -45,6 +49,7 @@
   <button
     type="button"
     class="chip"
+    bind:this={trigger}
     class:inert={!interactive}
     disabled={!interactive}
     aria-haspopup={interactive ? 'dialog' : undefined}
