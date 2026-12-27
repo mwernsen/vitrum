@@ -1222,6 +1222,7 @@
 {#snippet glassPanel()}
   {#if glassLibrary && canPaint}
     <GlassDock
+      usageKnown={!!detection}
       session={paletteSession}
       {glassLibrary}
       {assignments}

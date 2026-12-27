@@ -156,6 +156,26 @@ describe('GlassPalette (F-022)', () => {
       g({ id: 'spare', name: 'Experiment teal' }),
     ]
 
+    it('cleans the full project regardless of search and protects assigned glass', async () => {
+      const user = userEvent.setup()
+      const onRemoveUnused = vi.fn()
+      const { rerender } = render(GlassPalette, {
+        library,
+        libraryActions: actions(),
+        project: [...project, g({ id: 'extra', name: 'Blue' })],
+        projectActions: actions(),
+        usedGlassIds: new Set(['used']),
+        onRemoveUnused,
+      })
+      expect(screen.queryByRole('button', { name: /Delete all unused/ })).toBeNull()
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await user.type(screen.getByPlaceholderText('Search glass…'), 'amber')
+      await user.click(screen.getByRole('button', { name: 'Delete all unused (2)' }))
+      expect(onRemoveUnused).toHaveBeenCalledWith(['spare', 'extra'])
+      await rerender({ usedGlassIds: new Set(['used', 'spare', 'extra']) })
+      expect(screen.getByRole('button', { name: 'Delete all unused (0)' })).toBeDisabled()
+    })
+
     it('offers removal for project glass no piece shows, and removes it', async () => {
       const user = userEvent.setup()
       const projectActions = actions()

@@ -293,7 +293,17 @@ try {
     for (const section of ['Glass', 'Checks', 'Estimate', 'Versions', 'Draw', 'Tracing']) {
       await click(section)
       if (section === 'Glass') {
-        await page.getByLabel('Collection', { exact: true }).selectOption('oceanside')
+        const bounds = () =>
+          page
+            .locator('.palette select')
+            .evaluateAll((fields) => fields.map((field) => field.getBoundingClientRect().toJSON()))
+        const original = await bounds()
+        assert.equal(original.length, 4)
+        const collection = page.getByLabel('Collection', { exact: true })
+        for (const value of ['oceanside', '', 'oceanside']) {
+          await collection.selectOption(value)
+          assert.deepEqual(await bounds(), original, 'Collection change moved the glass filters')
+        }
         await page.locator('.palette .card').last().waitFor()
       }
       await audit(section)
@@ -301,6 +311,14 @@ try {
         await page.locator('.palette .glass').first().click()
         await page.getByRole('tab', { name: 'Project', exact: true }).click()
         await audit('project palette')
+        const cleanup = page.getByRole('button', { name: /Delete all unused/ })
+        const count = await cleanup.innerText()
+        assert.ok(await cleanup.isEnabled())
+        await cleanup.click()
+        assert.ok(await cleanup.isDisabled())
+        assert.equal((await page.locator('.palette .glass').count()) > 0, true)
+        await click('Undo')
+        assert.equal(await cleanup.innerText(), count)
       }
       if (section === 'Versions') {
         await click('Save version…')

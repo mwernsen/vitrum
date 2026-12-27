@@ -10,6 +10,7 @@
 
   interface Props {
     label?: string
+    ariaLabel?: string
     options?: Option[]
     size?: SelectSize
     /** Two-way bindable selected value. */
@@ -18,7 +19,14 @@
     onchange?: (value: string) => void
   }
 
-  let { label, options = [], size = 'md', value = $bindable(''), onchange }: Props = $props()
+  let {
+    label,
+    ariaLabel,
+    options = [],
+    size = 'md',
+    value = $bindable(''),
+    onchange,
+  }: Props = $props()
 
   const valueOf = (o: Option) => (typeof o === 'string' ? o : o.value)
   const labelOf = (o: Option) => (typeof o === 'string' ? o : o.label)
@@ -35,7 +43,7 @@
 <div class="field" data-size={size}>
   {#if label}<label class="label" for={id}>{label}</label>{/if}
   <span class="control">
-    <select {id} {value} onchange={handle}>
+    <select {id} aria-label={ariaLabel} {value} onchange={handle}>
       {#each options as option (valueOf(option))}
         <option value={valueOf(option)}>{labelOf(option)}</option>
       {/each}

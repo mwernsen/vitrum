@@ -38,6 +38,7 @@
      * set get a remove button; absent ⇒ removal is not offered at all.
      */
     usedGlassIds?: ReadonlySet<string>
+    onRemoveUnused?: (ids: string[]) => void
     /** Copy a library glass into the project by value (consume-by-value, FR-1). */
     onAddToProject?: (glass: Glass) => void
     /**
@@ -57,6 +58,7 @@
     project,
     projectActions,
     usedGlassIds,
+    onRemoveUnused,
     onAddToProject,
     onSelect,
     selectedId = null,
@@ -89,6 +91,9 @@
   function removable(glass: Glass): boolean {
     return scope === 'project' && usedGlassIds !== undefined && !usedGlassIds.has(glass.id)
   }
+
+  // Cleanup applies to the whole project, even when search hides some materials.
+  const unusedIds = $derived((project ?? []).filter(removable).map((g) => g.id))
 
   function cap(s: string): string {
     return s.charAt(0).toUpperCase() + s.slice(1)
@@ -153,6 +158,18 @@
     <Button size="sm" variant="secondary" onclick={openNew}>New glass</Button>
   </div>
 
+  {#if scope === 'library'}
+    <div class="collection">
+      <Select
+        size="sm"
+        label="Collection"
+        options={collectionOptions}
+        value={collection}
+        onchange={(v) => (session.collection = v)}
+      />
+    </div>
+  {/if}
+
   <Input
     size="sm"
     placeholder="Search glass…"
@@ -161,25 +178,16 @@
   />
 
   <div class="filters">
-    {#if scope === 'library'}
-      <Select
-        size="sm"
-        label="Collection"
-        options={collectionOptions}
-        value={collection}
-        onchange={(v) => (session.collection = v)}
-      />
-      {#if supplier}<small>Oceanside Compatible® product images. Scale and colour estimated.</small
-        >{/if}
-    {/if}
     <Select
       size="sm"
+      ariaLabel="Hue"
       options={HUE_OPTIONS}
       value={hue}
       onchange={(v) => (session.hue = v as HueBucket | '')}
     />
     <Select
       size="sm"
+      ariaLabel="Texture"
       options={TEXTURE_OPTIONS}
       value={texture}
       onchange={(v) => (session.texture = v as TextureTag | '')}
@@ -187,6 +195,7 @@
     <div class="transparency">
       <Select
         size="sm"
+        ariaLabel="Transparency"
         options={TRANSPARENCY_OPTIONS}
         value={transparency}
         onchange={(v) => (session.transparency = v as TransparencyClass | '')}
@@ -194,71 +203,95 @@
     </div>
   </div>
 
-  <p class="count" data-testid="glass-count">{shown.length} of {activeGlasses.length}</p>
+  <div class="results">
+    <span class="count" data-testid="glass-count">{shown.length} of {activeGlasses.length}</span>
+    {#if supplier}
+      <small title="Oceanside Compatible® product images. Scale and colour estimated."
+        >Oceanside Compatible®</small
+      >
+    {/if}
+  </div>
 
   {#if shown.length === 0}
     <p class="empty">No glass matches these filters.</p>
   {:else}
-    <ul class="grid">
-      {#each shown as glass (glass.id)}
-        <li>
-          <Card interactive padding="var(--space-2)">
-            <button
-              class="glass"
-              class:selected={onSelect && glass.id === selectedId}
-              type="button"
-              aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
-              aria-pressed={onSelect ? glass.id === selectedId : undefined}
-              onclick={() => (onSelect ? onSelect(glass) : openEdit(glass))}
-            >
-              <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
-              <span class="meta">
-                <span class="name">{glass.name}</span>
-                {#if glass.sku}<span class="sub">{glass.sku}</span>{/if}
-                <span class="sub">{cap(glass.transparency)} · {cap(glass.texture)}</span>
-              </span>
-            </button>
-            {#if onSelect}
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label={`Edit ${glass.name}`}
-                onclick={() => openEdit(glass)}
+    {#key JSON.stringify([scope, collection, query, hue, texture, transparency])}
+      <ul class="grid">
+        {#each shown as glass (glass.id)}
+          <li>
+            <Card interactive padding="var(--space-2)">
+              <button
+                class="glass"
+                class:selected={onSelect && glass.id === selectedId}
+                type="button"
+                aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
+                aria-pressed={onSelect ? glass.id === selectedId : undefined}
+                onclick={() => (onSelect ? onSelect(glass) : openEdit(glass))}
               >
-                ✎
-              </IconButton>
-            {/if}
-            {#if scope === 'library' && onAddToProject}
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label={`Add ${glass.name} to project`}
-                onclick={() => onAddToProject(glass)}
-              >
-                +
-              </IconButton>
-            {/if}
-            {#if removable(glass)}
-              <!-- Only for project glass no piece shows any more: experimenting leaves entries
+                <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
+                <span class="meta">
+                  <span class="name">{glass.name}</span>
+                  {#if glass.sku}<span class="sub">{glass.sku}</span>{/if}
+                  <span class="sub">{cap(glass.transparency)} · {cap(glass.texture)}</span>
+                </span>
+              </button>
+              {#if onSelect}
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  label={`Edit ${glass.name}`}
+                  onclick={() => openEdit(glass)}
+                >
+                  ✎
+                </IconButton>
+              {/if}
+              {#if scope === 'library' && onAddToProject}
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  label={`Add ${glass.name} to project`}
+                  onclick={() => onAddToProject(glass)}
+                >
+                  +
+                </IconButton>
+              {/if}
+              {#if removable(glass)}
+                <!-- Only for project glass no piece shows any more: experimenting leaves entries
                    behind and nothing pruned them (run 2026-08-16-b). Glass in use has no remove
                    button at all, rather than a disabled one — `removeGlass` would leave the
                    assignment dangling, so it is not a thing to offer and then refuse. -->
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label={`Remove ${glass.name} from project`}
-                onclick={() => activeActions.remove(glass.id)}
-              >
-                <Trash2 size={13} strokeWidth={1.7} />
-              </IconButton>
-            {/if}
-          </Card>
-        </li>
-      {/each}
-    </ul>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  label={`Remove ${glass.name} from project`}
+                  onclick={() => activeActions.remove(glass.id)}
+                >
+                  <Trash2 size={13} strokeWidth={1.7} />
+                </IconButton>
+              {/if}
+            </Card>
+          </li>
+        {/each}
+      </ul>
+    {/key}
   {/if}
 
-  {#if scope === 'library' && (onImport || onExport)}
+  {#if scope === 'project' && onRemoveUnused}
+    <div class="io cleanup">
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!unusedIds.length}
+        title={usedGlassIds
+          ? 'Remove unused glass from the entire project. Undo restores it.'
+          : 'Piece detection unavailable'}
+        onclick={() => onRemoveUnused?.(unusedIds)}
+      >
+        <Trash2 size={14} aria-hidden="true" />
+        Delete all unused ({unusedIds.length})
+      </Button>
+    </div>
+  {:else if scope === 'library' && (onImport || onExport)}
     <div class="io">
       {#if onImport}<Button size="sm" variant="ghost" onclick={onImport}>Import…</Button>{/if}
       {#if onExport}<Button size="sm" variant="ghost" onclick={onExport}>Export…</Button>{/if}
@@ -299,6 +332,24 @@
     gap: var(--space-2);
   }
 
+  .collection :global(.field) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: center;
+  }
+  .results {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    min-height: 18px;
+    color: var(--text-muted);
+  }
+  .results small {
+    font: 400 11px/1.3 var(--font-sans);
+    cursor: help;
+  }
   .filters {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -397,15 +448,16 @@
     color: var(--text-muted);
   }
 
+  .cleanup :global(button) {
+    width: 100%;
+    justify-content: center;
+  }
   .io {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: var(--space-1);
     display: flex;
     gap: var(--space-2);
     margin-top: var(--space-1);
-  }
-  .filters small {
-    align-self: center;
-    font: var(--text-caption);
-    color: var(--text-muted);
   }
   @media (max-height: 700px) {
     .palette {

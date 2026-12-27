@@ -3,6 +3,7 @@
     cloneGlass,
     newGlassId,
     removeGlass,
+    sequence,
     upsertGlass,
     type Command,
     type Glass,
@@ -25,6 +26,7 @@
     glassLibrary: GlassLibraryController
     /** The assignment resolver + selected-glass owner (F-023). */
     assignments: AssignmentController
+    usageKnown?: boolean
     /** The paint / piece-select controller (F-023). */
     paint: PaintController
     /** The project's glass catalog (consume-by-value). */
@@ -33,7 +35,15 @@
     execute?: (command: Command) => void
   }
 
-  let { session, glassLibrary, assignments, paint, glasses, execute }: Props = $props()
+  let {
+    usageKnown = true,
+    session,
+    glassLibrary,
+    assignments,
+    paint,
+    glasses,
+    execute,
+  }: Props = $props()
 
   const projectGlasses = $derived<Glass[]>(Object.values(glasses))
 
@@ -101,6 +111,16 @@
     execute?.(upsertGlass({ ...cloneGlass(g), id: newGlassId() }))
   }
 
+  function removeUnused(ids: string[]) {
+    if (!execute || !usageKnown) return
+    const unused = ids.filter((id) => glasses[id] && !assignments.usedGlassIds.has(id))
+    if (!unused.length) return
+    execute(sequence(unused.map(removeGlass)))
+    if (assignments.selectedGlassId && unused.includes(assignments.selectedGlassId)) {
+      assignments.setSelectedGlass(null)
+    }
+  }
+
   const selectedGlass = $derived<Glass | undefined>(
     assignments.selectedGlassId ? glasses[assignments.selectedGlassId] : undefined,
   )
@@ -120,7 +140,12 @@
   </div>
   {#if selectedGlass}
     <div class="selected" aria-label="Selected glass">
-      <span class="swatch" style={`background-color: ${selectedGlass.color};`} aria-hidden="true"
+      <span
+        class="swatch"
+        style={selectedGlass.swatch
+          ? `background: url(${selectedGlass.swatch}) center/cover`
+          : `background-color: ${selectedGlass.color};`}
+        aria-hidden="true"
       ></span>
       <span class="label">
         <span class="tag">{paint.mode === 'paint' ? 'Painting with' : 'Selected glass'}</span>
@@ -152,7 +177,8 @@
     {libraryActions}
     project={execute ? projectGlasses : undefined}
     {projectActions}
-    usedGlassIds={assignments.usedGlassIds}
+    usedGlassIds={usageKnown ? assignments.usedGlassIds : undefined}
+    onRemoveUnused={removeUnused}
     onAddToProject={execute ? addToProject : undefined}
     onImport={() => void glassLibrary.importLibrary()}
     onExport={() => void glassLibrary.exportLibrary()}
@@ -174,6 +200,13 @@
     min-height: 0;
   }
 
+  .dock > :global(button) {
+    justify-content: center;
+  }
+  .dock > :global(.palette) {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: var(--space-2);
+  }
   .selected {
     display: flex;
     align-items: center;
@@ -243,6 +276,13 @@
   @media (max-height: 700px) {
     .dock {
       gap: var(--space-1);
+    }
+    .dock > :global(button) {
+      justify-content: center;
+    }
+    .dock > :global(.palette) {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: var(--space-2);
     }
     .selected {
       padding: var(--space-1);
