@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    GUIDE_MODES,
     SNAP_KINDS,
     convertLength,
     formatLength,
@@ -193,7 +194,21 @@
             </button>
           {/each}
         </div>
-        {#if tools?.activeId === 'arc'}
+        {#if tools?.activeId === 'guide'}
+          <div class="chips" role="group" aria-label="Guide construction">
+            {#each GUIDE_MODES as mode, index (mode)}
+              <button
+                class="chip"
+                class:on={tools.guideMode === mode}
+                aria-pressed={tools.guideMode === mode}
+                disabled={tools.active}
+                onclick={() => tools?.chooseGuide(index)}
+              >
+                {mode.charAt(0).toUpperCase() + mode.slice(1)}
+              </button>
+            {/each}
+          </div>
+        {:else if tools?.activeId === 'arc'}
           <div class="chips" role="group" aria-label="Arc construction">
             {#each [false, true] as centre (centre)}
               <button
@@ -211,9 +226,11 @@
           </div>
         {/if}
         <span class="hint" data-testid="tool-hint"
-          >{tools?.activeId === 'arc' && tools.centerArc
-            ? 'Click centre, start, then end direction. The start sets the radius.'
-            : active.hint}</span
+          >{tools?.activeId === 'guide' && tools.guideHint
+            ? tools.guideHint
+            : tools?.activeId === 'arc' && tools.centerArc
+              ? 'Click centre, start, then end direction. The start sets the radius.'
+              : active.hint}</span
         >
         {@render guidance?.()}
       </section>

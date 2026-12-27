@@ -1,5 +1,5 @@
 import { makeViewport } from '@vitrum/core'
-import { line, vec2 } from '@vitrum/geometry'
+import { arc, line, vec2 } from '@vitrum/geometry'
 import { DocumentStore, addSegments, weldSegments, type Project } from '@vitrum/model'
 import { describe, expect, it } from 'vitest'
 
@@ -43,6 +43,40 @@ const mods = { shift: false, alt: false }
 const doc = (store: DocumentStore): Project => store.document
 
 describe('EditController selection', () => {
+  it('picks visible guides individually, cycles at crossings and undoes deletion', () => {
+    const { edit, selection, store, viewport, segments } = setup()
+    const { segments: guides } = weldSegments([
+      { geometry: line(vec2(35, -100000), vec2(35, 100000)), role: 'construction' },
+      { geometry: arc(vec2(200, 200), 30, 0, 2 * Math.PI, true), role: 'construction' },
+    ])
+    store.execute(addSegments(guides))
+    const click = (x: number, y: number) => {
+      edit.pointerDown(vec2(x, y), mods)
+      edit.pointerUp(vec2(x, y), mods)
+    }
+    viewport.toggleGuides()
+    click(35, 50)
+    expect(selection.isEmpty).toBe(true)
+    viewport.toggleGuides()
+    click(35, 0)
+    expect(selection.single).toBe(segments[0]!.id)
+    click(35, 0)
+    expect(selection.single).toBe(guides[0]!.id)
+    expect(edit.selectionBBox).toBeNull()
+    edit.doubleClick(vec2(35, 0))
+    edit.handleKeyDown(new KeyboardEvent('keydown', { key: 'Delete' }))
+    expect(Object.keys(doc(store).segments)).toHaveLength(3)
+    expect(doc(store).segments[guides[0]!.id]).toBeUndefined()
+    store.undo()
+    click(230, 200)
+    expect(selection.single).toBe(guides[1]!.id)
+    edit.handleKeyDown(new KeyboardEvent('keydown', { key: 'Backspace' }))
+    expect(doc(store).segments[guides[1]!.id]).toBeUndefined()
+    expect(doc(store).segments[guides[0]!.id]).toBeDefined()
+    edit.handleKeyDown(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }))
+    expect(selection.size).toBe(2)
+  })
+
   it('clicks a segment to select it, and empty space to clear', () => {
     const { edit, selection } = setup()
     edit.pointerDown(vec2(50, 0), mods)

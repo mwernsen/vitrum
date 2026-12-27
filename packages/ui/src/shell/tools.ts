@@ -43,7 +43,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Select',
     key: 'Esc',
     icon: MousePointer2,
-    hint: 'Click a line to select it. Drag to marquee-select.',
+    hint: 'Click a line or guide to select it. Drag to marquee-select.',
   },
   {
     id: 'line',
@@ -51,7 +51,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Line',
     key: 'L',
     icon: Minus,
-    hint: 'Click two or more points. Enter finishes, Esc cancels.',
+    hint: 'Click points or drag. Hold X for horizontal, Y for vertical. Enter finishes, Esc cancels.',
   },
   {
     id: 'arc',
@@ -59,7 +59,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Arc',
     key: 'A',
     icon: Spline,
-    hint: 'Click start, end, then a point on the curve.',
+    hint: 'Click start, end, then a point on the curve. Hold X or Y to lock direction.',
   },
   {
     id: 'bezier',

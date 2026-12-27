@@ -1,5 +1,5 @@
 import type { Vec2 } from '@vitrum/geometry'
-import { EPS, add, distance, line, normalize, scale, sub, vec2 } from '@vitrum/geometry'
+import { EPS, add, distance, dot, line, normalize, scale, sub, vec2 } from '@vitrum/geometry'
 
 import { placeNumeric } from './constrain'
 import { ellipseDrafts } from './shapes'
@@ -21,8 +21,8 @@ import type { PreviewShape, SegmentDraft, ToolDef, ToolInput, ToolStep } from '.
  */
 const GUIDE_HALF_LENGTH = 100_000 // mm (100 m each way)
 
-const MODES = ['horizontal', 'vertical', 'angled', 'circle'] as const
-type GuideMode = (typeof MODES)[number]
+export const GUIDE_MODES = ['horizontal', 'vertical', 'angled', 'circle', 'parallel'] as const
+type GuideMode = (typeof GUIDE_MODES)[number]
 
 /**
  * One-click modes (horizontal/vertical) commit on the first click; two-click modes
@@ -31,6 +31,7 @@ type GuideMode = (typeof MODES)[number]
 export interface GuideState {
   readonly modeIndex: number
   readonly first: Vec2 | null
+  readonly direction?: Vec2
   readonly cursor: Vec2 | null
 }
 
@@ -39,7 +40,7 @@ function initial(): GuideState {
 }
 
 function modeOf(state: GuideState): GuideMode {
-  return MODES[state.modeIndex % MODES.length]!
+  return GUIDE_MODES[state.modeIndex % GUIDE_MODES.length]!
 }
 
 function guideLine(through: Vec2, dir: Vec2): SegmentDraft {
@@ -54,7 +55,7 @@ function guideLine(through: Vec2, dir: Vec2): SegmentDraft {
 }
 
 /** Build the committed drafts for a mode given the reference point and the second point. */
-function build(mode: GuideMode, first: Vec2, second: Vec2): SegmentDraft[] {
+function build(mode: GuideMode, first: Vec2, second: Vec2, direction?: Vec2): SegmentDraft[] {
   switch (mode) {
     case 'horizontal':
       return [guideLine(first, vec2(1, 0))]
@@ -64,6 +65,12 @@ function build(mode: GuideMode, first: Vec2, second: Vec2): SegmentDraft[] {
       const dir = sub(second, first)
       if (Math.hypot(dir.x, dir.y) < EPS) return []
       return [guideLine(first, dir)]
+    }
+    case 'parallel': {
+      if (!direction) return []
+      const normal = vec2(-direction.y, direction.x)
+      if (Math.abs(dot(sub(second, first), normal)) < EPS) return []
+      return [guideLine(second, direction)]
     }
     case 'circle': {
       const radius = distance(first, second)
@@ -94,22 +101,42 @@ export const guideTool: ToolDef<GuideState> = {
           return drafts.length > 0 ? { state: reset, commit: drafts } : { state: reset }
         }
         if (state.first === null) {
+          if (mode === 'parallel') {
+            if (!input.guideDirection) return { state }
+            return {
+              state: {
+                ...state,
+                first: input.at,
+                cursor: input.at,
+                direction: normalize(input.guideDirection),
+              },
+            }
+          }
           return { state: { ...state, first: input.at, cursor: input.at } }
         }
-        const drafts = build(mode, state.first, input.at)
+        const drafts = build(mode, state.first, input.at, state.direction)
         return drafts.length > 0 ? { state: reset, commit: drafts } : { state: reset }
       }
       case 'move':
         return { state: { ...state, cursor: input.at } }
       case 'numeric': {
-        if (state.first === null || input.at === undefined) return { state }
+        if (state.first === null) return { state }
+        if (state.direction) {
+          if (input.value.length === undefined) return { state }
+          const normal = vec2(-state.direction.y, state.direction.x)
+          const side = state.cursor && dot(sub(state.cursor, state.first), normal) < 0 ? -1 : 1
+          const through = add(state.first, scale(normal, side * input.value.length))
+          const drafts = build(mode, state.first, through, state.direction)
+          return drafts.length ? { state: reset, commit: drafts } : { state }
+        }
+        if (input.at === undefined) return { state }
         const end = placeNumeric(state.first, input.value, state.cursor, input.shift ?? false)
         const drafts = build(mode, state.first, end)
         return drafts.length > 0 ? { state: reset, commit: drafts } : { state: reset }
       }
       case 'enter':
         if (state.first && state.cursor) {
-          const drafts = build(mode, state.first, state.cursor)
+          const drafts = build(mode, state.first, state.cursor, state.direction)
           if (drafts.length > 0) return { state: reset, commit: drafts }
         }
         return { state: reset }
@@ -134,7 +161,7 @@ export const guideTool: ToolDef<GuideState> = {
       return shapes
     }
     if (state.first && tip) {
-      for (const d of build(mode, state.first, tip))
+      for (const d of build(mode, state.first, tip, state.direction))
         shapes.push({ kind: 'segment', geometry: d.geometry, role: d.role, ghost: true })
     }
     return shapes
@@ -149,7 +176,7 @@ export const guideTool: ToolDef<GuideState> = {
   },
 
   cycleMode(state): GuideState {
-    return { ...initial(), modeIndex: (state.modeIndex + 1) % MODES.length }
+    return { ...initial(), modeIndex: (state.modeIndex + 1) % GUIDE_MODES.length }
   },
 
   hint(state): string {

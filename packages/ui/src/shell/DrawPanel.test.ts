@@ -57,6 +57,16 @@ describe('DrawPanel — the tool palette (F-011)', () => {
     expect(screen.getByTestId('tool-hint')).toHaveTextContent('Enter finishes')
   })
 
+  it('offers parallel guide placement in the palette', async () => {
+    const user = userEvent.setup()
+    const { viewport, tools } = setup()
+    render(DrawPanel, { viewport, tools })
+    await user.click(screen.getByRole('button', { name: 'Guide (G)' }))
+    await user.click(screen.getByRole('button', { name: 'Parallel' }))
+    expect(screen.getByTestId('tool-hint')).toHaveTextContent('Click a straight guide')
+    expect(tools.guideMode).toBe('parallel')
+  })
+
   it('omits the paint and bar entries when their controllers are absent', () => {
     const { viewport, tools } = setup()
     render(DrawPanel, { viewport, tools })

@@ -220,6 +220,17 @@
   const shownSegments = $derived(
     viewport.guidesVisible ? segments : segments.filter((s) => s.role !== 'construction'),
   )
+  // Clearing or hiding guides must also remove them from the Delete target.
+  $effect(() => {
+    const doc = controller?.doc
+    if (!doc) return
+    for (const id of selection.selected) {
+      const segment = doc.segments[id]
+      if (!segment || (!viewport.guidesVisible && segment.role === 'construction')) {
+        selection.selected.delete(id)
+      }
+    }
+  })
   // Derived symmetry replicas (F-052): read-only linework the canvas renders and the outputs
   // consume, expanded from the source by the pure core transform. Empty when symmetry is off.
   const replicaSegments = $derived<readonly import('@vitrum/model').Segment[]>(
@@ -1008,12 +1019,14 @@
   const toolHint = $derived(
     !workspace.materials
       ? workspace.hint
-      : tools.activeId === 'arc' && tools.centerArc
-        ? 'Click centre, start, then end direction.'
-        : paint.mode === 'paint' && !assignments.selectedGlassId
-          ? 'Choose glass before painting.'
-          : activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode })
-              .hint,
+      : tools.activeId === 'guide' && tools.guideHint
+        ? tools.guideHint
+        : tools.activeId === 'arc' && tools.centerArc
+          ? 'Click centre, start, then end direction.'
+          : paint.mode === 'paint' && !assignments.selectedGlassId
+            ? 'Choose glass before painting.'
+            : activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode })
+                .hint,
   )
 
   const canDraw = $derived(workspace.geometry && !controller?.readOnly)

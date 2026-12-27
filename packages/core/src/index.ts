@@ -66,6 +66,7 @@ export {
   circumcenter,
   constrainAngle,
   ellipseDrafts,
+  GUIDE_MODES,
   guideTool,
   identityResolver,
   isNumericChar,

@@ -72,6 +72,62 @@ describe('ToolController drawing', () => {
     expect(tools.active).toBe(false)
   })
 
+  it.each([
+    ['x', vec2(80, 10)],
+    ['y', vec2(10, 60)],
+  ] as const)('locks a line drag to %s and frees the next span on release', (axis, end) => {
+    const { tools, project } = setup()
+    const mods = { shift: false, alt: false }
+    tools.activate('line')
+    tools.pointerDown(vec2(10, 10), mods)
+    tools.pointerMove(vec2(80, 60), mods)
+    tools.handleKeyDown(key(axis))
+    tools.pointerUp(vec2(80, 60), mods)
+    tools.handleKeyUp(key(axis))
+    tools.pointerDown(vec2(110, 110), mods)
+    tools.pointerUp(vec2(111, 112), mods)
+    tools.handleKeyDown(key('Enter'))
+    const lines = Object.values(project().segments).map((s) => s.geometry as Line)
+    expect(lines).toHaveLength(2)
+    expect(lines).toContainEqual(expect.objectContaining({ a: vec2(10, 10), b: end }))
+    expect(lines).toContainEqual(expect.objectContaining({ a: end, b: vec2(110, 110) }))
+  })
+
+  it('copies a visible angled guide through a point or at a typed perpendicular offset', () => {
+    const { tools, viewport, project } = setup()
+    const mods = { shift: false, alt: false }
+    const click = (x: number, y: number) => tools.pointerDown(vec2(x, y), mods)
+    tools.activate('guide')
+    tools.chooseGuide(2)
+    click(0, 0)
+    click(40, 30)
+    tools.chooseGuide(4)
+    viewport.toggleGuides()
+    click(40, 30)
+    expect(tools.active).toBe(false)
+    viewport.toggleGuides()
+    click(40, 90)
+    expect(tools.active).toBe(false)
+    click(40, 31)
+    expect(tools.active).toBe(true)
+    tools.pointerMove(vec2(40, 60), mods)
+    tools.handleKeyDown(key('1'))
+    tools.handleKeyDown(key('5'))
+    tools.handleKeyDown(key('Enter'))
+    click(40, 30)
+    click(40, 5)
+    const guides = Object.values(project().segments)
+    expect(guides).toHaveLength(3)
+    const offsets = guides.map(({ geometry, role }) => {
+      expect(role).toBe('construction')
+      const { a, b } = geometry as Line
+      const offset = (v: Vec2) => 0.8 * v.y - 0.6 * v.x
+      expect(offset(a)).toBeCloseTo(offset(b), 6)
+      return Math.round(offset(a))
+    })
+    expect(offsets.sort((a, b) => a - b)).toEqual([-20, 0, 15])
+  })
+
   it('shift locks a span parallel to the document line it starts from', () => {
     const { tools, project } = setup()
     // An existing line at 20°, drawn first so it is in the document.

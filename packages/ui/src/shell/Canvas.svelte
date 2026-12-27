@@ -647,6 +647,7 @@
     // Left button with a drawing tool active starts/continues a drawing gesture.
     if (event.button === 0 && drawing()) {
       updateSnap(event)
+      if (tools!.activeId === 'line') stackEl.setPointerCapture(event.pointerId)
       tools!.pointerDown(localPoint(event), mods(event))
       event.preventDefault()
       return
@@ -771,7 +772,11 @@
       }
       // The tool layer gets first refusal (single-key activation, numeric entry, Esc/Enter).
       if (tools && tools.handleKeyDown(event)) {
-        if (tools.activeId !== 'select' && event.key.length === 1 && /[a-z]/i.test(event.key)) {
+        if (
+          tools.activeId !== 'select' &&
+          event.key.length === 1 &&
+          /^[lacbrpg]$/i.test(event.key)
+        ) {
           onDrawShortcut?.()
           stackEl.focus({ preventScroll: true })
         }
@@ -819,7 +824,11 @@
   }
 </script>
 
-<svelte:window onkeydown={handleWindowKeyDown} onkeyup={handleWindowKeyUp} />
+<svelte:window
+  onkeydown={handleWindowKeyDown}
+  onkeyup={handleWindowKeyUp}
+  onblur={() => tools?.clearAxis()}
+/>
 
 <main class="canvas" aria-label="Design canvas">
   <div class="frame" style="--ruler:{RULER_SIZE}px">

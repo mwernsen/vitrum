@@ -40,6 +40,8 @@ export interface NumericValue {
 
 /** A pointer input already resolved to a world position (snapping applied upstream). */
 export interface PointerInput {
+  /** Direction of the straight construction guide picked for a parallel copy. */
+  readonly guideDirection?: Vec2
   /** Resolved world position, mm. */
   readonly at: Vec2
   /** Shift held ⇒ tools constrain the active span to 0/45/90° (FR-3). */

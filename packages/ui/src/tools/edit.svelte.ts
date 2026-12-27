@@ -8,7 +8,6 @@ import {
   worldToScreen,
   type MarqueeMode,
   type NodeTarget,
-  type PickScene,
 } from '@vitrum/core'
 import {
   bboxOf,
@@ -140,15 +139,18 @@ export class EditController {
     return px / this.vp.transform.scale
   }
 
-  /** Output (selectable) segments — everything but construction guides. */
+  /** Bulk selection stays limited to design geometry. */
   private selectableSegments(): Segment[] {
     return Object.values(this.#host.getDoc().segments).filter((s) => s.role !== 'construction')
   }
 
-  private pickScene(): PickScene {
-    return buildPickScene(
-      this.selectableSegments().map((s) => ({ id: s.id, geometry: s.geometry })),
-    )
+  private clickHits(world: Vec2) {
+    const segments = this.#host.getDoc().segments
+    const visible = this.vp.guidesVisible ? Object.values(segments) : this.selectableSegments()
+    const hits = pickSegments(buildPickScene(visible), world, this.tolMm(HIT_PX))
+    // At crossings, prefer design geometry and let another click cycle to the guide.
+    const guide = (id: string) => Number(segments[id]?.role === 'construction')
+    return hits.sort((a, b) => a.distance - b.distance || guide(a.id) - guide(b.id))
   }
 
   // --- Reactive render state -------------------------------------------------
@@ -160,6 +162,8 @@ export class EditController {
     for (const id of this.sel.selected) {
       const seg = doc.segments[id]
       if (!seg) continue
+      // Straight guides extend 100 m in each direction and have no editable bounds.
+      if (seg.role === 'construction') return null
       const b = bboxOf(seg.geometry)
       box = box ? bboxUnion(box, b) : b
     }
@@ -173,7 +177,7 @@ export class EditController {
     const out: Vec2[] = []
     for (const id of this.sel.selected) {
       const seg = doc.segments[id]
-      if (!seg) continue
+      if (!seg || seg.role === 'construction') continue
       for (const nid of seg.endpoints) {
         if (seen[nid]) continue
         seen[nid] = true
@@ -237,7 +241,7 @@ export class EditController {
       return
     }
     // 4. A segment under the cursor.
-    const hits = pickSegments(this.pickScene(), world, this.tolMm(HIT_PX))
+    const hits = this.clickHits(world)
     if (hits.length > 0) {
       const candidates = hits.map((h) => h.id)
       // Pressing on part of the current selection keeps that selection, so the drag moves the
@@ -351,8 +355,10 @@ export class EditController {
   /** Double-click a segment to insert a node there (split via F-010). */
   doubleClick(screen: Vec2): void {
     const world = screenToWorld(this.vp.transform, screen)
-    const hit = pickSegments(this.pickScene(), world, this.tolMm(HIT_PX))[0]
-    if (!hit) return
+    const hit = this.clickHits(world)[0]
+    if (!hit || this.#host.getDoc().segments[hit.id]?.role === 'construction') return
+    const selected = this.sel.single
+    if (selected && this.#host.getDoc().segments[selected]?.role === 'construction') return
     this.#host.execute(splitSegmentAtNode(hit.id, hit.t, newSegmentId(), newNodeId()))
   }
 
@@ -596,7 +602,7 @@ export class EditController {
     const seen: Record<string, true> = {}
     for (const id of this.sel.selected) {
       const seg = doc.segments[id]
-      if (!seg) continue
+      if (!seg || seg.role === 'construction') continue
       for (const nid of seg.endpoints) {
         if (seen[nid]) continue
         seen[nid] = true

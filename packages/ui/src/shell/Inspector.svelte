@@ -129,6 +129,7 @@
   const single = $derived<Segment | null>(
     selectedSegments.length === 1 ? selectedSegments[0]! : null,
   )
+  const hasGuide = $derived(selectedSegments.some((s) => s.role === 'construction'))
   const segmentSelected = $derived(!!edit && !!selection && selectedSegments.length > 0)
 
   const selectedBar = $derived(reinforce?.selectedBar() ?? null)
@@ -166,6 +167,7 @@
     if (barSelected) return 'Reinforcement bar'
     if (pieceSelected)
       return selectedPieceList.length === 1 ? 'Piece' : `${selectedPieceList.length} pieces`
+    if (segmentSelected && hasGuide) return single ? 'Guide' : `${selectedSegments.length} items`
     if (segmentSelected) return single ? 'Segment' : `${selectedSegments.length} lines`
     return (
       {
@@ -478,6 +480,12 @@
         issues={pieceViolations}
         {onQuickFix}
       />
+    {:else if segmentSelected && hasGuide}
+      <div class="pad">
+        <Button size="sm" variant="ghost" onclick={() => edit?.deleteSelection()}>
+          {single ? 'Delete guide' : 'Delete selection'}
+        </Button>
+      </div>
     {:else if segmentSelected}
       <div class="pad">
         {#if single && ends}

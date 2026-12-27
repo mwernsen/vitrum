@@ -3,6 +3,7 @@ import {
   bezierTool,
   borderTool,
   circleTool,
+  GUIDE_MODES,
   guideTool,
   identityResolver,
   lineDirectionsAt,
@@ -20,7 +21,7 @@ import {
   type ToolId,
   type ToolInput,
 } from '@vitrum/core'
-import type { Vec2 } from '@vitrum/geometry'
+import { closestPoint, isLine, sub, type Vec2 } from '@vitrum/geometry'
 import {
   addSegmentsWelded,
   replaceSegments,
@@ -146,6 +147,8 @@ export class ToolController {
 
   #runner: ToolRunner | null = null
   #cursor = $state<Vec2 | null>(null)
+  #axis: 'x' | 'y' | null = null
+  #linePress: Vec2 | null = null
   #lastScreen: Vec2 | null = null
   /** Bumped after every fold so `previewShapes`/`active` recompute over opaque tool state. */
   #tick = $state(0)
@@ -169,10 +172,27 @@ export class ToolController {
     return this.#runner?.isActive() ?? false
   })
 
+  guideIndex = $state(0)
+  guideMode = $derived(GUIDE_MODES[this.guideIndex])
+  guideHint = $derived(
+    this.guideMode === 'parallel'
+      ? this.active
+        ? 'Click to place, or point to a side and type the offset, then Enter.'
+        : 'Click a straight guide to copy its direction.'
+      : null,
+  )
+
+  chooseGuide(index: number): void {
+    if (this.activeId !== 'guide' || this.active || !GUIDE_MODES[index]) return
+    const steps = (index - this.guideIndex + GUIDE_MODES.length) % GUIDE_MODES.length
+    for (let i = 0; i < steps; i++) this.cycleConstruction()
+  }
+
   centerArc = $state(false)
 
   cycleConstruction(): boolean {
     if (this.active || !this.#runner?.cycleMode()) return false
+    if (this.activeId === 'guide') this.guideIndex = (this.guideIndex + 1) % GUIDE_MODES.length
     if (this.activeId === 'arc') this.centerArc = !this.centerArc
     this.hint = this.#runner.hint()
     this.#bump()
@@ -182,6 +202,7 @@ export class ToolController {
   /** Activate a tool by id. Cancels any in-progress gesture first (FR-5). */
   activate(id: ToolId): void {
     this.#cancelGesture()
+    this.guideIndex = 0
     const def = TOOLS[id]
     this.#runner = def ? makeRunner(def) : null
     if (id === 'arc' && this.centerArc) this.#runner?.cycleMode()
@@ -206,7 +227,23 @@ export class ToolController {
   pointerDown(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     if (!this.#runner) return
     this.#applyMods(mods)
+    this.#linePress = this.activeId === 'line' ? screen : null
     this.#lastScreen = screen
+    if (this.activeId === 'guide' && this.guideMode === 'parallel' && !this.active) {
+      if (!this.#host.viewport.guidesVisible) return
+      const pointer = screenToWorld(this.#host.viewport.transform, screen)
+      let radius = 8 / this.#host.viewport.transform.scale
+      let reference: { at: Vec2; guideDirection: Vec2 } | undefined
+      for (const { role, geometry } of this.#host.getSegments()) {
+        if (role !== 'construction' || !isLine(geometry)) continue
+        const hit = closestPoint(geometry, pointer)
+        if (hit.distance > radius) continue
+        radius = hit.distance
+        reference = { at: hit.point, guideDirection: sub(geometry.b, geometry.a) }
+      }
+      if (reference) this.#dispatch({ type: 'down', ...reference })
+      return
+    }
     const { world, settled } = this.#resolve(screen)
     this.#cursor = world
     this.#dispatch({ type: 'down', at: world, ...this.#modifiers(), settled })
@@ -225,6 +262,20 @@ export class ToolController {
     if (!this.#runner) return
     this.#applyMods(mods)
     const { world, settled } = this.#resolve(screen)
+    const press = this.#linePress
+    this.#linePress = null
+    // Ignore click jitter. A drag places the next polyline anchor.
+    if (
+      press &&
+      this.activeId === 'line' &&
+      this.active &&
+      Math.hypot(screen.x - press.x, screen.y - press.y) >= 5
+    ) {
+      this.#lastScreen = screen
+      this.#cursor = world
+      this.#dispatch({ type: 'down', at: world, ...this.#modifiers(), settled })
+      return
+    }
     this.#dispatch({ type: 'up', at: world, ...this.#modifiers(), settled })
   }
 
@@ -241,6 +292,19 @@ export class ToolController {
     if (event.key === 'Shift') this.shift = true
     if (event.key === 'Alt') this.alt = true
     if (event.metaKey || event.ctrlKey || event.altKey) return false
+
+    const axis = event.key.toLowerCase()
+    if (
+      (axis === 'x' || axis === 'y') &&
+      this.#runner &&
+      ANGULAR_CONSTRAINT_TOOLS.has(this.#runner.id)
+    ) {
+      if (!event.repeat) {
+        this.#axis = axis
+        this.#refreshPreview()
+      }
+      return true
+    }
 
     switch (event.key) {
       case 'Escape':
@@ -290,6 +354,18 @@ export class ToolController {
   handleKeyUp(event: KeyboardEvent): void {
     if (event.key === 'Shift') this.shift = false
     if (event.key === 'Alt') this.alt = false
+    if (event.key.toLowerCase() === this.#axis) this.#axis = null
+    this.#refreshPreview()
+  }
+
+  clearAxis(): void {
+    this.#linePress = null
+    if (!this.#axis) return
+    this.#axis = null
+    this.#refreshPreview()
+  }
+
+  #refreshPreview(): void {
     // Re-apply the (un)constrained rubber band without waiting for a pointer move.
     if (this.#runner && this.#lastScreen) {
       const { world, settled } = this.#resolve(this.#lastScreen)
@@ -370,12 +446,20 @@ export class ToolController {
     const world = screenToWorld(this.#host.viewport.transform, screen)
     const anchors = this.#runner?.anchors() ?? []
     const activeId = this.#runner?.id ?? 'line'
-    const resolved = this.resolver(world, {
+    const constrain = this.#constraint(anchors, activeId)
+    // Project before snapping so intersections are found along the locked axis.
+    const project = (point: Vec2): Vec2 => {
+      if (!this.#axis || !constrain) return point
+      return this.#axis === 'x'
+        ? { x: point.x, y: constrain.origin.y }
+        : { x: constrain.origin.x, y: point.y }
+    }
+    const resolved = this.resolver(project(world), {
       toolId: activeId,
       anchors,
-      constrain: this.#constraint(anchors, activeId),
+      constrain,
     })
-    return { world: resolved.world, settled: resolved.settled ?? false }
+    return { world: project(resolved.world), settled: !!this.#axis || (resolved.settled ?? false) }
   }
 
   /**
@@ -388,12 +472,14 @@ export class ToolController {
     anchors: readonly Vec2[],
     toolId: ToolId,
   ): { origin: Vec2; refDirs: readonly Vec2[] } | undefined {
-    if (!this.shift || !ANGULAR_CONSTRAINT_TOOLS.has(toolId)) return undefined
+    if ((!this.shift && !this.#axis) || !ANGULAR_CONSTRAINT_TOOLS.has(toolId)) return undefined
     const origin = anchors.at(toolId === 'arc' && this.centerArc ? 0 : -1)
     return origin ? { origin, refDirs: this.#refDirs() } : undefined
   }
 
   #cancelGesture(): void {
+    this.#axis = null
+    this.#linePress = null
     if (this.#runner && this.#runner.isActive()) this.#runner.reduce({ type: 'escape' })
   }
 
