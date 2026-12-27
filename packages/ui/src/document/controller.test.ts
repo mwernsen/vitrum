@@ -225,7 +225,8 @@ describe('save and recovery integrity', () => {
     expect(c.isDirty).toBe(true)
     expect(host.autosave).not.toBeNull()
     await c.save()
-    expect(host.files.get(c.currentPath!)).toEqual(pack(c.doc))
+    // ZIP timestamps may change between saving and checking the document.
+    expect(unpackDocument(host.files.get(c.currentPath!)!)).toEqual(unpackDocument(pack(c.doc)))
     expect(host.autosave).toBeNull()
   })
 
@@ -237,7 +238,8 @@ describe('save and recovery integrity', () => {
     const second = c.save()
     await Promise.all([first, second])
     expect(c.isDirty).toBe(false)
-    expect(host.files.get(c.currentPath!)).toEqual(pack(c.doc))
+    // ZIP timestamps may change between saving and checking the document.
+    expect(unpackDocument(host.files.get(c.currentPath!)!)).toEqual(unpackDocument(pack(c.doc)))
   })
 
   it('does not rebind a replacement document after a late Save As', async () => {
