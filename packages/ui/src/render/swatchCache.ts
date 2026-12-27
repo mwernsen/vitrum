@@ -10,7 +10,7 @@
  */
 export class SwatchCache {
   #sources = new Map<string, { url: string; source: TexImageSource }>()
-  #pending = new Set<string>()
+  #pending = new Map<string, string>()
 
   constructor(private readonly onDecoded: () => void) {}
 
@@ -20,15 +20,19 @@ export class SwatchCache {
   /** Kick off decoding `url` under `id` if not already decoded/decoding for that exact url. */
   ensure(id: string, url: string): void {
     if (this.#sources.get(id)?.url === url) return
-    if (this.#pending.has(id) || typeof Image === 'undefined') return
-    this.#pending.add(id)
+    if (this.#pending.get(id) === url || typeof Image === 'undefined') return
+    this.#sources.delete(id)
+    this.#pending.set(id, url)
     const img = new Image()
     img.onload = () => {
+      if (this.#pending.get(id) !== url) return
       this.#sources.set(id, { url, source: img })
       this.#pending.delete(id)
       this.onDecoded()
     }
-    img.onerror = () => this.#pending.delete(id)
+    img.onerror = () => {
+      if (this.#pending.get(id) === url) this.#pending.delete(id)
+    }
     img.src = url
   }
 }

@@ -10,7 +10,9 @@ import {
 } from '@vitrum/core'
 import { clamp01, type BBox, type Vec2 } from '@vitrum/geometry'
 
-import { MATERIAL_GLSL, materialUniforms } from '../render/material'
+import { sheetPhotos } from '../render/sheetPhotos'
+import type { ResolveSwatch } from '../render/glass-gl'
+import { EDGE_GLSL, MATERIAL_GLSL, materialUniforms } from '../render/material'
 import type { CameRibbonInput, GlassPieceInput } from '../render/glass-gl'
 import type { CameJoint } from '../render/joints'
 
@@ -45,6 +47,7 @@ export interface LightScene {
   /** Whether glass surface textures show (Diafane "Textures" toggle). */
   readonly showTextures: boolean
   /** Whether the photo-grain overlay is on (Diafane toggle). */
+  readonly projection?: 'Panel' | 'Wall' | 'Floor'
   readonly photoGrain: boolean
 }
 
@@ -54,6 +57,7 @@ export interface LightRenderer {
     sizeCss: { width: number; height: number },
     dpr: number,
     scene: LightScene,
+    resolveSwatch?: ResolveSwatch,
   ): void
   dispose(): void
 }
@@ -79,7 +83,7 @@ uniform int uTexKind;
 uniform float uFreq;
 uniform float uAmp;
 uniform float uAniso;
-// Coverage marker written to alpha, so the scatter pass knows what it is shading: 1 = glass,
+// Coverage marker written to alpha, so the scatter pass knows what it is shading: .8–1 = glass,
 // 0.5 = came/solder, 0 = empty air (the cleared void). Without this the scatter pass cannot tell
 // the panel from the air around it, and its haze fills in the lead lattice.
 uniform float uMask;
@@ -125,17 +129,6 @@ vec2 warp(vec2 p) {
 }
 float gnoise(vec2 p) { return fbm(warp(p)); }
 
-// The surface height field — the mirror of @vitrum/core's heightField and the render pass's heightAt.
-float heightAt(vec2 q, float freq) {
-  vec2 fq = q * freq;
-  if (uTexKind == 1) { return 1.0 - abs(2.0 * gnoise(fq) - 1.0); }
-  else if (uTexKind == 2) { return smoothstep(0.72, 0.92, gnoise(fq)); }
-  else if (uTexKind == 3) { return gnoise(vec2(fq.x / uAniso, fq.y)); }
-  else if (uTexKind == 4) { return 0.5 + 0.5 * sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5)) * (0.6 + 0.4 * gnoise(fq)); }
-  else if (uTexKind == 5) { return gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4; }
-  return gnoise(fq);
-}
-
 // sRGB → linear: the CPU passes the lit base in sRGB-ish space; decode so the emission buffer and
 // the scatter accumulation are in linear light (gamma-correct compositing).
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
@@ -147,34 +140,16 @@ void main() {
   float c=cos(uPlacement.z),s=sin(uPlacement.z);
   vec2 q=vec2(c*p.x+s*p.y,-s*p.x+c*p.y)/max(uPlacement.w,0.001);
   float blend=pigmentMix(q);
-  vec2 fq = q * uFreq;
-  float m = 1.0;
-  if (uTexKind == 1) { m = 1.0 + uAmp * (2.0 * gnoise(fq) - 1.0); }
-  else if (uTexKind == 2) { m = 1.0 - uAmp * smoothstep(0.72, 0.9, gnoise(fq)); }
-  else if (uTexKind == 3) { m = 1.0 + uAmp * (2.0 * gnoise(vec2(fq.x / uAniso, fq.y)) - 1.0); }
-  else if (uTexKind == 4) { m = 1.0 + uAmp * sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5)) * (0.6 + 0.4 * gnoise(fq)); }
-  else if (uTexKind == 5) { m = 1.0 + uAmp * (2.0 * (gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4) - 1.0); }
-
-  vec3 col = mix(toLinear(uColor),toLinear(uAccentLit),blend) * m;
+  vec3 base = mix(toLinear(uColor),toLinear(uAccentLit),blend);
+  vec3 col = base;
 
   // Relief, optical depth, hue drift and sheen — the same material terms as the render pass, so a
   // panel does not change substance when the view switches. Skipped when textures are toggled off.
   if (uAmp > 0.0 || uRelief > 0.0) {
-    float hfreq = uFreq > 0.0 ? uFreq : 0.04;
-    float st = max(uStep, 0.0001);
-    float h0 = heightAt(q, hfreq);
-    float hx = heightAt(q + vec2(st, 0.0), hfreq);
-    float hy = heightAt(q + vec2(0.0, st), hfreq);
-    vec3 n = normalize(vec3(-(hx - h0) * uRelief / st, -(hy - h0) * uRelief / st, 1.0));
-
-    float ratio = (max(uThickness, 0.1) / 3.0) / max(n.z, 0.25);
-    col *= pow(max(mix(toLinear(uGlass),toLinear(uAccent),blend), vec3(0.004)), vec3(ratio - 1.0));
-
-    float d = gnoise(q * 0.035) - 0.5;
-    col *= vec3(1.0 + d * uHueDrift, 1.0 + d * uHueDrift * 0.15, 1.0 - d * uHueDrift);
-
+    vec3 n = surfaceNormal(q,blend,col);
     float fres = 0.04 + 0.96 * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
     col += toLinear(uSunColor) * (fres * uGloss * 0.18 + finishLight(q,n));
+    col = daylight(col,q,n,mat2(c,s,-s,c),toLinear(uSunColor));
   }
 
   frag = vec4(col, uMask);
@@ -199,6 +174,10 @@ uniform float uConcentration; // 0..1 (tighter rays / halo)
 uniform float uHaloBoost;     // halo brightness gate (0 at night / behind)
 uniform vec3 uSunColor;
 uniform int uGrain;
+uniform int uProjection;
+${EDGE_GLSL}
+uniform vec3 uDirection;
+uniform float uDirect;
 out vec4 frag;
 
 float hash(vec2 p) {
@@ -210,17 +189,72 @@ float hash(vec2 p) {
 // sRGB → linear, matching the emission pass — the halo/sun colour arrives in sRGB-ish space.
 vec3 toLinear(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 
+// Intersect parallel rays with a wall or a horizontal receiver. The floor is
+// seen in perspective. Dimensions are illustrative, relative to the viewport.
+vec3 projection(vec2 uv) {
+  vec2 size = vec2(textureSize(uEmission,0));
+  bool ground = uProjection == 2;
+  float aspect = size.x/size.y;
+  vec2 p = (uv-.5)*vec2(aspect,1.);
+  float z = max(.08,uDirection.z);
+  vec2 slope = uDirection.xy/z;
+  float distanceToPane = .052;
+  if (ground) {
+    // Track the centre of the cast as the elevation changes. Foreshortening
+    // grows towards the far side of the floor.
+    float perspective = 1./(1.-p.y*.65);
+    p.x *= 1.24*perspective;
+    float rise = max(.08,slope.y);
+    distanceToPane = (.52-p.y*1.6*perspective) / sqrt(rise);
+    p.y = distanceToPane * rise - .52;
+  } else {
+    p *= 1.36;
+    p.y += distanceToPane*slope.y;
+  }
+  p.x += distanceToPane*slope.x;
+  vec2 source = .5+p/vec2(aspect,1.);
+  // Integrate an extended source to soften the projected seams with distance.
+  vec3 flux = vec3(0.);
+  for(int i=0;i<24;i++){
+    float a = float(i)*2.399963;
+    vec2 disk = vec2(cos(a),sin(a))*sqrt((float(i)+.5)/24.);
+    vec2 tap = source+disk*(.002+.012*max(0.,distanceToPane))/vec2(aspect,1.);
+    vec4 pane = texture(uEmission,clamp(tap,0.,1.));
+    if(all(equal(tap,clamp(tap,0.,1.))) && pane.a>.75) flux += pane.rgb;
+  }
+  float grain = hash(floor(gl_FragCoord.xy))-.5;
+  float plaster = .013 + .019*uv.y + .005*grain;
+  vec3 surface = vec3(1.,.96,.89)*(1.+grain*.07);
+  // A warm timber receiver gives the floor a visible perspective reference.
+  if (ground) {
+    vec2 board = (uv-.5)*vec2(aspect,1.)/(1.-(uv.y-.5)*.65);
+    float row = floor(board.y*8.);
+    float seed = hash(vec2(row,17.));
+    float joint = abs(fract(board.y*8.+.5)-.5);
+    float gap = smoothstep(.0,.018,joint);
+    float fibre = sin(board.y*620.+seed*17.+3.*sin(board.x*12.+row));
+    surface *= vec3(1.,.88,.75)*(.94+.12*seed+.018*fibre)*(.58+.42*gap);
+    plaster += .012;
+  }
+  float incidence = ground ? max(.0,uDirection.y) : z;
+  return surface*(plaster+flux*(6.5/24.)*uDirect*incidence);
+}
+
 const int SAMPLES = 64;
 void main() {
+  if (uProjection != 0) {
+    frag = vec4(pow(1.-exp(-projection(vUv)),vec3(1./2.2)),1.);
+    return;
+  }
   // The emission buffer is already in linear light (see the emission pass).
   vec4 em = texture(uEmission, vUv);
-  vec3 base = em.rgb;
+  vec3 base = bevel(uEmission,vUv,em);
 
   // What are we standing on? The emission pass wrote a coverage marker into alpha.
   // Scattered light belongs in the *air*; over the panel it must not wash out the subject, and
   // over the lead it must stay out entirely or the lattice — the thing that makes a panel read as
   // stained glass — dissolves into haze.
-  float onGlass = smoothstep(0.75, 0.95, em.a);
+  float onGlass = smoothstep(0.65, 0.79, em.a);
   float covered = smoothstep(0.25, 0.45, em.a);
   float onCame = (1.0 - onGlass) * covered;
   float inAir = 1.0 - covered;
@@ -235,14 +269,20 @@ void main() {
   vec3 scatter = vec3(0.0);
   for (int i = 0; i < SAMPLES; i++) {
     uv += delta;
-    scatter += texture(uEmission, clamp(uv, 0.0, 1.0)).rgb * illum;
+    // Integrate over a soft source. The penumbra widens with distance from the glass.
+    float t = float(i) / float(SAMPLES);
+    float phase = float(i) * 2.399963 + hash(gl_FragCoord.xy)*6.283185;
+    vec2 spread = vec2(cos(phase),sin(phase)) * t * mix(.18,.055,uConcentration);
+    vec2 tap = uv + spread;
+    if (all(equal(tap,clamp(tap,0.0,1.0)))) scatter += texture(uEmission,tap).rgb * illum;
     illum *= decay;
   }
   scatter /= float(SAMPLES);
 
   // Solar halo: a bright core plus a soft bloom. The bloom term is kept narrow — a wide one reads
   // as a panel-sized smudge rather than a sun.
-  float d = distance(vUv, uSun);
+  vec2 size = vec2(textureSize(uEmission,0));
+  float d = length((vUv-uSun)*size)/size.y;
   float tight = mix(26.0, 90.0, uConcentration);
   float halo = exp(-d * d * tight) + 0.28 * exp(-d * d * tight * 0.35);
 
@@ -257,8 +297,9 @@ void main() {
   float bleed = smoothstep(0.15, 0.75, lum);
   float haloWeight = inAir + onGlass * mix(0.10, 0.65, bleed) + onCame * 0.02;
 
-  vec3 col = base
-    + scatter * uRayStrength * 2.6 * rayWeight
+  // Broad illumination follows the sun across the panel, including beyond the frame.
+  vec3 col = base * (1.0 + 2.8 * exp(-d*d*3.2) * uHaloBoost)
+    + scatter * uRayStrength * 1.35 * rayWeight
     + toLinear(uSunColor) * halo * uHaloBoost * haloWeight;
 
   // Filmic-ish tone map in linear, then encode to sRGB for display (gamma-correct output).
@@ -267,7 +308,7 @@ void main() {
 
   if (uGrain == 1) {
     float g = hash(vUv * 1024.0) - 0.5;
-    col += g * 0.045;
+    col += g * 0.021;
   }
   frag = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`
@@ -292,6 +333,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
   const rayProgram = buildProgram(gl, VERT_FS, FRAG_RAYS)
   if (!emitProgram || !rayProgram) return null
 
+  const photos = sheetPhotos(gl, emitProgram)
   const setMaterial = materialUniforms(gl, emitProgram)
   const e = {
     uPlacement: gl.getUniformLocation(emitProgram, 'uPlacement'),
@@ -320,6 +362,10 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
     uConcentration: gl.getUniformLocation(rayProgram, 'uConcentration'),
     uHaloBoost: gl.getUniformLocation(rayProgram, 'uHaloBoost'),
     uSunColor: gl.getUniformLocation(rayProgram, 'uSunColor'),
+    uPixelsPerMm: gl.getUniformLocation(rayProgram, 'uPixelsPerMm'),
+    uProjection: gl.getUniformLocation(rayProgram, 'uProjection'),
+    uDirection: gl.getUniformLocation(rayProgram, 'uDirection'),
+    uDirect: gl.getUniformLocation(rayProgram, 'uDirect'),
     uGrain: gl.getUniformLocation(rayProgram, 'uGrain'),
   }
 
@@ -371,7 +417,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
   }
 
   return {
-    render(viewport, sizeCss, dpr, scene) {
+    render(viewport, sizeCss, dpr, scene, resolveSwatch) {
       const backingW = Math.max(1, Math.round(sizeCss.width * dpr))
       const backingH = Math.max(1, Math.round(sizeCss.height * dpr))
       if (canvas.width !== backingW) canvas.width = backingW
@@ -392,6 +438,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
       gl.disable(gl.BLEND)
 
       gl.useProgram(emitProgram)
+      photos.bind()
       gl.uniform2f(e.uResolution, sizeCss.width, sizeCss.height)
       gl.enable(gl.STENCIL_TEST)
 
@@ -436,7 +483,13 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
           : { kind: 0, frequencyPerMm: 0, amplitude: 0, anisotropy: 1 }
         const surf = surfaceParams(piece.texture, piece.transparency)
         gl.uniform3f(e.uGlass, glassRgb.r, glassRgb.g, glassRgb.b)
-        gl.uniform3f(e.uSunColor, sun.color.r, sun.color.g, sun.color.b)
+        const reflected = Math.sqrt(sun.intensity * (0.25 + 0.75 * sun.frontFactor))
+        gl.uniform3f(
+          e.uSunColor,
+          sun.color.r * reflected,
+          sun.color.g * reflected,
+          sun.color.b * reflected,
+        )
         // The textures toggle turns the whole material off, relief included.
         gl.uniform1f(e.uRelief, scene.showTextures ? surf.reliefMm : 0)
         gl.uniform1f(e.uStep, surf.normalStepMm)
@@ -448,7 +501,8 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
         gl.uniform1f(e.uFreq, tex.frequencyPerMm)
         gl.uniform1f(e.uAmp, tex.amplitude)
         gl.uniform1f(e.uAniso, tex.anisotropy)
-        gl.uniform1f(e.uMask, 1)
+        photos.bind(piece, resolveSwatch)
+        gl.uniform1f(e.uMask, 0.8 + 0.02 * Math.min(10, piece.thicknessMm))
         drawQuad(gl, posBuffer, worldBuffer, e.aScreen, e.aWorld, viewport, piece.bbox)
       }
       gl.disable(gl.SCISSOR_TEST)
@@ -459,6 +513,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
       const ox = worldToScreen(viewport, { x: 1, y: 0 })
       const pxPerMm = Math.hypot(ox.x - o.x, ox.y - o.y) || 1
       gl.useProgram(emitProgram)
+      photos.bind()
       setMaterial(undefined)
       gl.uniform3f(e.uColor, 0, 0, 0)
       gl.uniform1i(e.uTexKind, 0)
@@ -515,6 +570,13 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
       const haloGate = sun.aboveHorizon ? sun.haloIntensity * sun.intensity * sun.frontFactor : 0
       gl.uniform1f(r.uHaloBoost, haloGate)
       gl.uniform3f(r.uSunColor, sun.color.r, sun.color.g, sun.color.b)
+      gl.uniform1f(r.uPixelsPerMm, viewport.scale * dpr)
+      gl.uniform1i(
+        r.uProjection,
+        scene.projection === 'Wall' ? 1 : scene.projection === 'Floor' ? 2 : 0,
+      )
+      gl.uniform3f(r.uDirection, sun.inPlaneX, sun.inPlaneY, sun.frontFactor)
+      gl.uniform1f(r.uDirect, sun.aboveHorizon ? sun.intensity * sun.frontFactor : 0)
       gl.uniform1i(r.uGrain, scene.photoGrain ? 1 : 0)
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer)
       gl.enableVertexAttribArray(r.aPos)
@@ -522,6 +584,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     },
     dispose() {
+      photos.dispose()
       gl.deleteBuffer(posBuffer)
       gl.deleteBuffer(worldBuffer)
       gl.deleteBuffer(cameBuffer)

@@ -240,6 +240,21 @@
     {/if}
     {#if part !== 'sun'}
       <div class="section">
+        <span class="eyebrow">Light projection</span>
+        <Tabs
+          items={(['Panel', 'Wall', 'Floor'] as const).map((value) => ({ value, label: value }))}
+          value={light.projection}
+          onchange={(v) => (light.projection = v as typeof light.projection)}
+        />
+        {#if light.projection !== 'Panel'}
+          <p class="readout">
+            {!sun.aboveHorizon || sun.frontFactor <= 0 || !sun.intensity
+              ? 'No direct sunlight reaches the panel.'
+              : 'Illustrative projection. Adjust the sun position to move the light.'}
+          </p>
+        {/if}
+      </div>
+      <div class="section">
         <span class="eyebrow">Solar halo</span>
         <label class="slider">
           <span class="slider-label">

@@ -169,7 +169,8 @@
         value={collection}
         onchange={(v) => (session.collection = v)}
       />
-      {#if supplier}<small>Estimates only. Check a glass sample.</small>{/if}
+      {#if supplier}<small>Oceanside Compatible® product images. Scale and colour estimated.</small
+        >{/if}
     {/if}
     <Select
       size="sm"

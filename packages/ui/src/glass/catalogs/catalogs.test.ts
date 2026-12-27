@@ -12,6 +12,7 @@ import { oceanside } from './oceanside'
 
 it('has unique codes, searchable metadata and portable optical properties', () => {
   expect(oceanside).toHaveLength(319)
+  expect(oceanside.filter((g) => g.swatch?.startsWith('data:image/jpeg;base64,'))).toHaveLength(294)
   expect(new Set(oceanside.map((g) => g.sku)).size).toBe(319)
   expect(oceanside.some((g) => matchesGlass(g, { query: '1009S-F-IR oceanside' }))).toBe(true)
   for (const sheet of oceanside) {

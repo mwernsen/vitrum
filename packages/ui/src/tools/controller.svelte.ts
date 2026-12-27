@@ -169,11 +169,22 @@ export class ToolController {
     return this.#runner?.isActive() ?? false
   })
 
+  centerArc = $state(false)
+
+  cycleConstruction(): boolean {
+    if (this.active || !this.#runner?.cycleMode()) return false
+    if (this.activeId === 'arc') this.centerArc = !this.centerArc
+    this.hint = this.#runner.hint()
+    this.#bump()
+    return true
+  }
+
   /** Activate a tool by id. Cancels any in-progress gesture first (FR-5). */
   activate(id: ToolId): void {
     this.#cancelGesture()
     const def = TOOLS[id]
     this.#runner = def ? makeRunner(def) : null
+    if (id === 'arc' && this.centerArc) this.#runner?.cycleMode()
     this.activeId = def ? id : 'select'
     this.numericBuffer = ''
     this.hint = this.#runner?.hint() ?? null
@@ -262,11 +273,7 @@ export class ToolController {
     if (shortcut && event.key.length === 1 && !this.#typingNumber()) {
       // Re-pressing the active tool's key cycles its mode (arc construction, N-gon sides)
       // when no gesture is in progress; otherwise it (re)activates the tool.
-      if (shortcut === this.activeId && this.#runner && !this.active && this.#runner.cycleMode()) {
-        this.hint = this.#runner.hint()
-        this.#bump()
-        return true
-      }
+      if (shortcut === this.activeId && this.cycleConstruction()) return true
       this.activate(shortcut)
       return true
     }
@@ -344,7 +351,7 @@ export class ToolController {
    * in progress, or when the anchor sits on no line.
    */
   #refDirs(): readonly Vec2[] {
-    const origin = (this.#runner?.anchors() ?? []).at(-1)
+    const origin = this.#runner?.anchors().at(this.activeId === 'arc' && this.centerArc ? 0 : -1)
     if (!origin) return []
     const tolMm = REF_DIR_TOL_PX / this.#host.viewport.transform.scale
     return lineDirectionsAt(
@@ -382,7 +389,7 @@ export class ToolController {
     toolId: ToolId,
   ): { origin: Vec2; refDirs: readonly Vec2[] } | undefined {
     if (!this.shift || !ANGULAR_CONSTRAINT_TOOLS.has(toolId)) return undefined
-    const origin = anchors.at(-1)
+    const origin = anchors.at(toolId === 'arc' && this.centerArc ? 0 : -1)
     return origin ? { origin, refDirs: this.#refDirs() } : undefined
   }
 

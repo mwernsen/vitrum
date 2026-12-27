@@ -169,6 +169,14 @@ function normalizeGlass(value: unknown): Glass | null {
     ...(typeof g['sku'] === 'string' ? { sku: g['sku'] } : {}),
     ...(typeof g['pricePerM2'] === 'number' ? { pricePerM2: g['pricePerM2'] } : {}),
     ...(Array.isArray(g['sheetSizes']) ? { sheetSizes: normalizeSheets(g['sheetSizes']) } : {}),
+    ...(typeof g['swatchHeader'] === 'number' && g['swatchHeader'] > 0 && g['swatchHeader'] < 1
+      ? { swatchHeader: g['swatchHeader'] }
+      : {}),
+    ...(typeof g['swatchWidthMm'] === 'number' &&
+    Number.isFinite(g['swatchWidthMm']) &&
+    g['swatchWidthMm'] > 0
+      ? { swatchWidthMm: g['swatchWidthMm'] }
+      : {}),
     ...(typeof g['swatch'] === 'string' ? { swatch: g['swatch'] } : {}),
   }
   return glass

@@ -54,7 +54,7 @@ describe('DrawPanel — the tool palette (F-011)', () => {
     await user.click(screen.getByRole('button', { name: 'Line (L)' }))
     expect(tools.activeId).toBe('line')
     expect(screen.getByRole('button', { name: 'Line (L)' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByTestId('tool-hint')).toHaveTextContent('Hold shift for 15° increments')
+    expect(screen.getByTestId('tool-hint')).toHaveTextContent('Enter finishes')
   })
 
   it('omits the paint and bar entries when their controllers are absent', () => {

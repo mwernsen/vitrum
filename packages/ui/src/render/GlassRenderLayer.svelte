@@ -77,7 +77,13 @@
         appearance: glass,
         texture: glass?.texture ?? UNASSIGNED_GLASS.texture,
         thicknessMm: glass?.thicknessMm ?? UNASSIGNED_GLASS.thicknessMm,
-        ...(glass?.swatch ? { swatchKey: glass.id } : {}),
+        ...(glass?.swatch
+          ? {
+              swatchKey: glass.id,
+              swatchWidthMm: glass.swatchWidthMm,
+              swatchHeader: glass.swatchHeader,
+            }
+          : {}),
         textureTransform: textureTransformFor(piece),
       }
     })

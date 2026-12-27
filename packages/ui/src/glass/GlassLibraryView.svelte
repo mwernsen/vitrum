@@ -140,7 +140,8 @@
       onchange={(v) => (texture = v as TextureTag | '')}
     />
     <span class="count" data-testid="glass-home-count">{shown.length} of {source.length}</span>
-    {#if supplier}<small>Estimated colours, textures and sizes. Check a physical sample.</small
+    {#if supplier}<small
+        >Oceanside Compatible® product images. Check colour and scale against a sample.</small
       >{/if}
   </div>
 

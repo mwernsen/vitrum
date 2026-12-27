@@ -120,6 +120,10 @@ export interface Glass {
    * import (cap ~512 px, F-022 FR-5) so project files stay small.
    */
   readonly swatch?: string
+  /** Width of the photographed area in mm. Omit for legacy luminance-only swatches. */
+  readonly swatchWidthMm?: number
+  /** Fraction occupied by a catalogue header, outside the usable photo. */
+  readonly swatchHeader?: number
 }
 
 /** A content-addressed key for an embedded image blob (F-051). Stable across save/load. */

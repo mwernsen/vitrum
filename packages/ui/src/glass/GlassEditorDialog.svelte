@@ -119,7 +119,7 @@
   }
 
   function clearSwatch(): void {
-    draft = { ...draft, swatch: undefined }
+    draft = { ...draft, swatch: undefined, swatchWidthMm: undefined, swatchHeader: undefined }
   }
 
   const canSave = $derived(draft.name.trim().length > 0)
@@ -278,6 +278,19 @@
           <img src={draft.swatch} alt="Glass swatch" />
           <Button size="sm" variant="ghost" onclick={clearSwatch}>Remove</Button>
         </div>
+        <Input
+          label="Photographed width (mm)"
+          value={draft.swatchWidthMm?.toString() ?? ''}
+          onchange={(v) => {
+            const width = num(v)
+            draft = { ...draft, swatchWidthMm: width && width > 0 ? width : undefined }
+          }}
+        />
+        <p class="hint">
+          {draft.swatchHeader
+            ? 'Catalogue photo. Scale estimated unless you supply a width.'
+            : 'Enter the width of a white-balanced backlit photo to use its colours. Leave blank for texture only.'}
+        </p>
       {:else}
         <Button size="sm" variant="secondary" onclick={() => fileInput?.click()}>
           Upload image

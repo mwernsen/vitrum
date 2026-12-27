@@ -1,3 +1,4 @@
+import { sheetPhotos } from './sheetPhotos'
 import {
   daylight,
   hexToRgb,
@@ -12,7 +13,7 @@ import {
 } from '@vitrum/core'
 import type { BBox, Vec2 } from '@vitrum/geometry'
 
-import { MATERIAL_GLSL, materialUniforms } from './material'
+import { EDGE_GLSL, MATERIAL_GLSL, materialUniforms } from './material'
 import type { CameJoint } from './joints'
 
 /**
@@ -63,6 +64,8 @@ export interface GlassPieceInput {
   readonly thicknessMm: number
   /** Key into `resolveSwatch` for the glass's photo swatch, if any (swatch-photo modulation). */
   readonly swatchKey?: string
+  readonly swatchWidthMm?: number
+  readonly swatchHeader?: number
   readonly textureTransform: TextureTransform
 }
 
@@ -121,8 +124,6 @@ uniform float uAniso;
 uniform float uRot;
 uniform vec2 uOffset;
 uniform float uScale;
-uniform sampler2D uSwatch;
-uniform int uHasSwatch;
 uniform vec2 uBboxMin;
 uniform vec2 uBboxSize;
 // F-064 thrust A — the surface material. uGlass is the raw sheet colour (uColor is litColor, the CPU
@@ -134,7 +135,6 @@ uniform float uStep;
 uniform float uGloss;
 uniform float uHueDrift;
 uniform float uThickness;
-uniform float uSwatchTileMm;
 out vec4 frag;
 
 float hash(vec2 p) {
@@ -171,28 +171,6 @@ vec2 warp(vec2 p) {
 // The glass-grain field every texture tag is built from.
 float gnoise(vec2 p) { return fbm(warp(p)); }
 
-// The surface height at a point in texture space (world mm), 0..1 — the mirror of @vitrum/core's
-// heightField. Each tag is a shape of *surface*: the same field drives the relief normal, the optical
-// path length and the brightness, so they cannot disagree with each other.
-float heightAt(vec2 q, float freq) {
-  vec2 fq = q * freq;
-  if (uTexKind == 1) {
-    // hammered: ridged noise gives rounded hollows rather than hills
-    return 1.0 - abs(2.0 * gnoise(fq) - 1.0);
-  } else if (uTexKind == 2) {
-    // seedy: bubbles sit proud in sparse round patches
-    return smoothstep(0.72, 0.92, gnoise(fq));
-  } else if (uTexKind == 3) {
-    return gnoise(vec2(fq.x / uAniso, fq.y));
-  } else if (uTexKind == 4) {
-    return 0.5 + 0.5 * sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5)) * (0.6 + 0.4 * gnoise(fq));
-  } else if (uTexKind == 5) {
-    return gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4;
-  }
-  // smooth: a faint long roll, so even "flat" glass is not a dead plane
-  return gnoise(fq);
-}
-
 // sRGB <-> linear: uColor and the swatch photo arrive in sRGB-ish space. Compositing (texture
 // multiply, swatch mix, tone map) happens in linear light, then we encode back to sRGB for display —
 // the gamma-correct workflow the Light pass already uses. This does not change litColor (still the
@@ -206,75 +184,22 @@ void main() {
   vec2 p = vWorld - uOffset;
   float c = cos(uRot), s = sin(uRot);
   vec2 q = vec2(c * p.x + s * p.y, -s * p.x + c * p.y) / max(uScale, 0.001);
-  vec2 fq = q * uFreq;
-
-  float m = 1.0;
-  if (uTexKind == 1) {
-    // hammered: rounded dimples
-    float n = gnoise(fq);
-    m = 1.0 + uAmp * (2.0 * n - 1.0);
-  } else if (uTexKind == 2) {
-    // seedy: sparse dark bubbles
-    float n = gnoise(fq);
-    float bubble = smoothstep(0.72, 0.9, n);
-    m = 1.0 - uAmp * bubble;
-  } else if (uTexKind == 3) {
-    // streaky: anisotropic streaks (stretched along one axis)
-    float n = gnoise(vec2(fq.x / uAniso, fq.y));
-    m = 1.0 + uAmp * (2.0 * n - 1.0);
-  } else if (uTexKind == 4) {
-    // ripple: directional waves plus a little noise
-    float wave = sin(fq.y * 18.849556 / uAniso + 5.0 * (gnoise(fq * vec2(.23,.42)) - .5));
-    m = 1.0 + uAmp * wave * (0.6 + 0.4 * gnoise(fq));
-  } else if (uTexKind == 5) {
-    // granite: fine high-frequency grain
-    float n = gnoise(fq) * 0.6 + gnoise(fq * 2.7) * 0.4;
-    m = 1.0 + uAmp * (2.0 * n - 1.0);
-  }
-
   float blend = pigmentMix(q);
   vec3 base = mix(toLinear(uColor),toLinear(uAccentLit),blend);
-  vec3 col = base * m;
+  vec3 col = base;
 
   // --- The surface as a material (F-064 thrust A) ---------------------------
-  // Normal by forward differences on the height field: three evaluations, not five, because the
-  // field is multi-octave noise and this runs per fragment (FR-6).
-  float hfreq = uFreq > 0.0 ? uFreq : 0.04;
-  float st = max(uStep, 0.0001);
-  float h0 = heightAt(q, hfreq);
-  float hx = heightAt(q + vec2(st, 0.0), hfreq);
-  float hy = heightAt(q + vec2(0.0, st), hfreq);
-  vec3 n = normalize(vec3(-(hx - h0) * uRelief / st, -(hy - h0) * uRelief / st, 1.0));
-
-  // Beer–Lambert: a tilted surface lengthens the optical path, so relief shows up as varying colour
-  // *depth* rather than as varying brightness — the thing that makes glass read as a slab. Relative
-  // to the reference thickness, so a flat 3 mm sheet reproduces litColor exactly.
-  float ratio = (max(uThickness, 0.1) / 3.0) / max(n.z, 0.25);
-  col *= pow(max(mix(toLinear(uGlass),toLinear(uAccent),blend), vec3(0.004)), vec3(ratio - 1.0));
-
-  // Hue drift: real cathedral and streaky glass streaks *different colours* together, so warm and
-  // cool are pushed in opposite directions rather than the whole piece just dimming.
-  float d = gnoise(q * 0.035) - 0.5;
-  col *= vec3(1.0 + d * uHueDrift, 1.0 + d * uHueDrift * 0.15, 1.0 - d * uHueDrift);
-
-  if (uHasSwatch == 1) {
-    // Physical tiling: the photo is a sheet of glass at a real size, so it repeats in world mm
-    // (F-053 follow-up) instead of being stretched to each piece's bbox.
-    vec2 uv = q / max(uSwatchTileMm, 1.0);
-    vec3 tex = toLinear(texture(uSwatch, uv).rgb);
-    float luma = dot(tex, vec3(0.299, 0.587, 0.114));
-    // Modulate the assigned base colour by the photo's luminance (keeps the glass's hue).
-    col = mix(col, base * (0.55 + 0.9 * luma), 0.6);
-  }
+  vec3 n = surfaceNormal(q,blend,col);
 
   // Front-surface Fresnel sheen. Head-on the glass reflects ~4%; where relief tilts it away,
   // reflectance climbs steeply, putting glints along dimple edges and ripple crests. This is the
   // strongest single cue that a surface is glass and not backlit paper.
   float fres = 0.04 + 0.96 * pow(1.0 - clamp(n.z, 0.0, 1.0), 5.0);
   col += toLinear(uLight) * (fres * uGloss * 0.22 + finishLight(q,n));
+  col = daylight(col,q,n,mat2(c,s,-s,c),toLinear(uLight));
 
   // Linear HDR out; the composite pass adds bloom and tone-maps.
-  frag = vec4(col, 1.0);
+  frag = vec4(col, .8+.02*clamp(uThickness,0.,10.));
 }`
 
 // Came / solder ribbon shader (F-064 thrust B), tuned against Mathieu's reference photo of a real
@@ -415,9 +340,11 @@ in vec2 vUv;
 uniform sampler2D uScene;
 uniform vec2 uTexel;
 uniform float uBloom;
+${EDGE_GLSL}
 out vec4 frag;
 void main() {
-  vec3 base = texture(uScene, vUv).rgb;
+  vec4 scene = texture(uScene, vUv);
+  vec3 base = bevel(uScene,vUv,scene);
 
   // Ring taps at two radii, keeping only what is above the highlight threshold, so bright glass
   // blooms into its surroundings and dark lead does not.
@@ -434,11 +361,6 @@ void main() {
   col = vec3(1.0) - exp(-col * 1.45);
   frag = vec4(pow(max(col, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
 }`
-
-interface CachedSwatch {
-  texture: WebGLTexture
-  source: TexImageSource
-}
 
 /** Create the renderer for `canvas`, or `null` if WebGL2 is unavailable (e.g. jsdom). */
 export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | null {
@@ -482,8 +404,6 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
     uRot: gl.getUniformLocation(glassProgram, 'uRot'),
     uOffset: gl.getUniformLocation(glassProgram, 'uOffset'),
     uScale: gl.getUniformLocation(glassProgram, 'uScale'),
-    uSwatch: gl.getUniformLocation(glassProgram, 'uSwatch'),
-    uHasSwatch: gl.getUniformLocation(glassProgram, 'uHasSwatch'),
     uBboxMin: gl.getUniformLocation(glassProgram, 'uBboxMin'),
     uBboxSize: gl.getUniformLocation(glassProgram, 'uBboxSize'),
     uGlass: gl.getUniformLocation(glassProgram, 'uGlass'),
@@ -493,7 +413,6 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
     uGloss: gl.getUniformLocation(glassProgram, 'uGloss'),
     uHueDrift: gl.getUniformLocation(glassProgram, 'uHueDrift'),
     uThickness: gl.getUniformLocation(glassProgram, 'uThickness'),
-    uSwatchTileMm: gl.getUniformLocation(glassProgram, 'uSwatchTileMm'),
   }
   const sr = {
     aPos: gl.getAttribLocation(surroundProgram, 'aPos'),
@@ -505,6 +424,7 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
   const cp = {
     aPos: gl.getAttribLocation(compositeProgram, 'aPos'),
     uScene: gl.getUniformLocation(compositeProgram, 'uScene'),
+    uPixelsPerMm: gl.getUniformLocation(compositeProgram, 'uPixelsPerMm'),
     uTexel: gl.getUniformLocation(compositeProgram, 'uTexel'),
     uBloom: gl.getUniformLocation(compositeProgram, 'uBloom'),
   }
@@ -531,7 +451,7 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
   const quadBuffer = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const swatches = new Map<string, CachedSwatch>()
+  const photos = sheetPhotos(gl, glassProgram)
 
   // Offscreen linear-HDR scene target, sized to the backing store (recreated on resize). The stencil
   // attachment is what lets the even-odd glass fills work off-screen.
@@ -580,22 +500,6 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
     gl.enableVertexAttribArray(aPos)
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-  }
-
-  function swatchTexture(key: string, source: TexImageSource): WebGLTexture | null {
-    const cached = swatches.get(key)
-    if (cached && cached.source === source) return cached.texture
-    const texture = cached?.texture ?? gl.createTexture()
-    if (!texture) return null
-    gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
-    swatches.set(key, { texture, source })
-    return texture
   }
 
   return {
@@ -689,7 +593,6 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
         gl.uniform1f(g.uGloss, surf.gloss)
         gl.uniform1f(g.uHueDrift, surf.hueDrift)
         gl.uniform1f(g.uThickness, piece.thicknessMm)
-        gl.uniform1f(g.uSwatchTileMm, SWATCH_TILE_MM)
         gl.uniform3f(g.uColor, lit.r, lit.g, lit.b)
         gl.uniform1i(g.uTexKind, tex.kind)
         gl.uniform1f(g.uFreq, tex.frequencyPerMm)
@@ -705,21 +608,7 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
           piece.bbox.max.y - piece.bbox.min.y,
         )
 
-        let hasSwatch = 0
-        if (piece.swatchKey) {
-          const source = resolveSwatch(piece.swatchKey)
-          if (source) {
-            const texture = swatchTexture(piece.swatchKey, source)
-            if (texture) {
-              gl.activeTexture(gl.TEXTURE0)
-              gl.bindTexture(gl.TEXTURE_2D, texture)
-              gl.uniform1i(g.uSwatch, 0)
-              hasSwatch = 1
-            }
-          }
-        }
-        gl.uniform1i(g.uHasSwatch, hasSwatch)
-
+        photos.bind(piece, resolveSwatch)
         drawQuad(gl, posBuffer, worldBuffer, g.aScreen, g.aWorld, viewport, piece.bbox)
       }
       gl.disable(gl.SCISSOR_TEST)
@@ -729,7 +618,9 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
       // Blend on: the came shader fades its wobbling outer edge, so it feathers into the glass
       // instead of stair-stepping along every lead line.
       gl.enable(gl.BLEND)
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      if (haveFbo)
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA)
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       gl.useProgram(cameProgram)
       gl.uniform2f(c.uResolution, sizeCss.width, sizeCss.height)
       const lead = LEAD_RGB
@@ -782,14 +673,14 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
         gl.activeTexture(gl.TEXTURE0)
         gl.bindTexture(gl.TEXTURE_2D, sceneTex)
         gl.uniform1i(cp.uScene, 0)
+        gl.uniform1f(cp.uPixelsPerMm, viewport.scale * dpr)
         gl.uniform2f(cp.uTexel, 1 / backingW, 1 / backingH)
-        gl.uniform1f(cp.uBloom, 0.85)
+        gl.uniform1f(cp.uBloom, 0.38)
         fullScreen(cp.aPos)
       }
     },
     dispose() {
-      for (const { texture } of swatches.values()) gl.deleteTexture(texture)
-      swatches.clear()
+      photos.dispose()
       gl.deleteBuffer(posBuffer)
       gl.deleteBuffer(worldBuffer)
       gl.deleteBuffer(cameBuffer)
@@ -814,12 +705,6 @@ const SOLDER_RGB: Record<SolderFinish, { r: number; g: number; b: number }> = {
   copper: { r: 0.32, g: 0.19, b: 0.11 },
   black: { r: 0.06, g: 0.06, b: 0.07 },
 }
-
-/**
- * The physical size a glass swatch photo tiles at, in mm — a photographed sheet is a real object, so
- * it repeats in world space rather than being stretched to each piece (F-053 follow-up).
- */
-const SWATCH_TILE_MM = 240
 
 /** The union of every piece's bbox, for centring the graded surround. `null` for an empty panel. */
 function unionBBox(pieces: readonly GlassPieceInput[]): BBox | null {

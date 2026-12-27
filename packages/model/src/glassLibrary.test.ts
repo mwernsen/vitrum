@@ -93,6 +93,7 @@ describe('serialize / import round-trip (FR-4)', () => {
         pricePerM2: 42,
         sheetSizes: [{ widthMm: 300, heightMm: 300, label: 'sample' }],
         swatch: 'data:image/png;base64,AAAA',
+        swatchWidthMm: 175,
       }),
     )
     const reloaded = deserializeLibrary(serializeLibrary(lib))

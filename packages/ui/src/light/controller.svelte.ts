@@ -34,6 +34,7 @@ export class LightController {
   scrubEl = $state<number | null>(null)
   /** Whether the day-lapse animation is running. */
   playing = $state(false)
+  projection = $state<'Panel' | 'Wall' | 'Floor'>('Panel')
 
   #raf = 0
 

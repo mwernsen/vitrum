@@ -156,6 +156,7 @@
     lightMode?: boolean
     /** The resolved sun for the light view (F-054). */
     sun?: ResolvedSun
+    projection?: 'Panel' | 'Wall' | 'Floor'
     /** Whether glass surface textures show in the light view (F-054). */
     lightTextures?: boolean
     /** Whether the photo-grain overlay is on in the light view (F-054). */
@@ -213,6 +214,7 @@
     textureTransformFor = () => IDENTITY_TEXTURE,
     lightMode = false,
     sun,
+    projection = 'Panel',
     lightTextures = true,
     photoGrain = false,
     onCapturePhoto,
@@ -620,6 +622,9 @@
   }
 
   function handlePointerDown(event: PointerEvent) {
+    // preventDefault below suppresses native focus transfer. Otherwise Enter
+    // clicks the last toolbar button and restarts the in-progress gesture.
+    if (event.button === 0) stackEl.focus({ preventScroll: true })
     if (event.button === 1 || spaceDown) {
       panning = true
       lastPointer = { x: event.clientX, y: event.clientY }
@@ -766,8 +771,10 @@
       }
       // The tool layer gets first refusal (single-key activation, numeric entry, Esc/Enter).
       if (tools && tools.handleKeyDown(event)) {
-        if (tools.activeId !== 'select' && event.key.length === 1 && /[a-z]/i.test(event.key))
+        if (tools.activeId !== 'select' && event.key.length === 1 && /[a-z]/i.test(event.key)) {
           onDrawShortcut?.()
+          stackEl.focus({ preventScroll: true })
+        }
         event.preventDefault()
         return
       }
@@ -822,6 +829,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="stack"
+      tabindex="-1"
       class:panning
       class:space={spaceDown}
       bind:this={stackEl}
@@ -862,6 +870,7 @@
         {technique}
         sun={sun ?? DEFAULT_SUN}
         {bounds}
+        {projection}
         showTextures={lightTextures}
         {photoGrain}
       />

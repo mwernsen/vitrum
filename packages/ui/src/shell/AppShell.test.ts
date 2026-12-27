@@ -107,6 +107,16 @@ describe('AppShell', () => {
     )
     expect(button('Glass')).toHaveAttribute('aria-pressed', 'true')
   })
+  it('returns focus to the canvas when a drawing shortcut takes over from a button', async () => {
+    const user = userEvent.setup()
+    render(AppShell, { panel })
+    screen.getByRole('button', { name: 'Draw' }).focus()
+    await user.keyboard('l')
+    expect(screen.getByRole('main', { name: 'Design canvas' })).toContainElement(
+      document.activeElement as HTMLElement,
+    )
+  })
+
   it('moves focus separately from activation and keeps Space available to tabs', async () => {
     const user = userEvent.setup()
     render(AppShell, { panel })

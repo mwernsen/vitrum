@@ -8,6 +8,7 @@
   import { segmentToWorldPoints } from '../canvas/scene'
   import type { ViewportController } from '../canvas/viewport.svelte'
   import type { CameRibbonInput, GlassPieceInput, TextureTransform } from '../render/glass-gl'
+  import { SwatchCache } from '../render/swatchCache'
   import { cameJoints } from '../render/joints'
 
   import { createLightRenderer, type LightRenderer, type LightScene } from './light-gl'
@@ -30,6 +31,7 @@
     /** World bounds of the panel, so the solar halo can be placed relative to the content. */
     bounds: BBox | null
     showTextures: boolean
+    projection?: 'Panel' | 'Wall' | 'Floor'
     photoGrain: boolean
   }
 
@@ -45,9 +47,12 @@
     sun,
     bounds,
     showTextures,
+    projection,
     photoGrain,
   }: Props = $props()
 
+  let sourcesVersion = $state(0)
+  const swatches = new SwatchCache(() => (sourcesVersion += 1))
   let canvas: HTMLCanvasElement
   let renderer: LightRenderer | null = null
 
@@ -89,7 +94,15 @@
     const pieceInputs: GlassPieceInput[] = pieces.map((piece) => {
       const glassId = glassFor(piece)
       const glass = glassId ? glasses[glassId] : undefined
+      if (showTextures && glass?.swatch) swatches.ensure(glass.id, glass.swatch)
       return {
+        ...(showTextures && glass?.swatch
+          ? {
+              swatchKey: glass.id,
+              swatchWidthMm: glass.swatchWidthMm,
+              swatchHeader: glass.swatchHeader,
+            }
+          : {}),
         ring: piece.ring,
         holeRings: piece.holeRings,
         bbox: piece.bbox,
@@ -123,6 +136,7 @@
       sun,
       sunScreen: sunScreen(),
       showTextures,
+      projection,
       photoGrain,
     }
   }
@@ -143,7 +157,8 @@
     void showTextures
     void photoGrain
     if (!active) return
-    renderer?.render(transform, size, dpr, buildScene())
+    void sourcesVersion
+    renderer?.render(transform, size, dpr, buildScene(), swatches.resolve)
   })
 </script>
 

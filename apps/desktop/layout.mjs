@@ -136,6 +136,21 @@ try {
     await click(/Glass library/)
     await page.getByLabel('Collection', { exact: true }).selectOption('oceanside')
     await audit('catalogue')
+    const decoded = await page.locator('.glass-home .card').evaluateAll(async (cards) => {
+      const photos = cards
+        .flatMap((card) => Array.from(card.querySelectorAll('[style]')))
+        .map((el) => el.style.backgroundImage)
+        .filter((url) => url.startsWith('url("data:image/jpeg'))
+      await Promise.all(
+        photos.map(async (url) => {
+          const img = new Image()
+          img.src = url.slice(5, -2)
+          await img.decode()
+        }),
+      )
+      return photos.length
+    })
+    assert.equal(decoded, 294, 'Oceanside product photos must decode')
     await page.locator('.glass-home .card').first().click()
     await audit('glass editor')
     await page.keyboard.press('Escape')
@@ -151,6 +166,43 @@ try {
     // Verify that workspace changes suspend editing and restore meaningful state.
     const view = (name) => page.getByRole('tab', { name, exact: true }).click()
     const zoom = () => page.getByLabel('Zoom level').innerText()
+    // A toolbar click used to retain focus, so Enter clicked Line again and lost the draft.
+    const drawing = page.locator('.canvas .stack')
+    const ink = () =>
+      drawing
+        .locator('canvas.layer')
+        .nth(1)
+        .evaluate((c) => c.toDataURL())
+    // audit restores the desktop viewport after its smallest case. Wait for ResizeObserver
+    // and the following paint before capturing a reference at the final backing size.
+    await page.waitForFunction(() => {
+      const c = document.querySelector('.canvas .stack canvas.layer')
+      return c.width === Math.round(c.clientWidth * devicePixelRatio)
+    })
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    )
+    const before = await ink()
+    for (const tool of ['Line (L)', 'Arc (A)']) {
+      await click(tool)
+      if (tool === 'Arc (A)') await click('Centre first')
+      await drawing.click({ position: { x: 165, y: 130 } })
+      await drawing.click({ position: { x: 248, y: 130 } })
+      assert.ok(await drawing.evaluate((el) => document.activeElement === el))
+      if (tool === 'Line (L)') await page.keyboard.press('Enter')
+      else await drawing.click({ position: { x: 165, y: 213 } })
+      await page.mouse.move(2, 2)
+      await page.keyboard.press('Escape')
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      assert.ok((await ink()) !== before, tool + ' did not commit to the content layer')
+      await click('Undo')
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      assert.ok((await ink()) === before, tool + ' undo did not restore the drawing')
+    }
     await click('Line (L)')
     await click('Zoom in')
     const designZoom = await zoom()
@@ -274,6 +326,19 @@ try {
       if (task) {
         await click(task)
         await audit(task)
+      }
+      if (mode === 'Sunlight') {
+        const projections = new Set()
+        for (const receiver of ['Wall', 'Floor', 'Panel']) {
+          await view(receiver)
+          if (receiver !== 'Panel') await audit(receiver)
+          await page.evaluate(
+            () =>
+              new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+          )
+          projections.add(await page.locator('canvas.light-render').evaluate((c) => c.toDataURL()))
+        }
+        assert.equal(projections.size, 3, 'Expected distinct wall, floor and direct views')
       }
       if (mode === 'Sheet layout') {
         await click('Checks')

@@ -51,7 +51,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Line',
     key: 'L',
     icon: Minus,
-    hint: 'Click two points. Hold shift for 15° increments.',
+    hint: 'Click two or more points. Enter finishes, Esc cancels.',
   },
   {
     id: 'arc',
@@ -59,7 +59,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Arc',
     key: 'A',
     icon: Spline,
-    hint: 'Two ends, then pull the bulge.',
+    hint: 'Click start, end, then a point on the curve.',
   },
   {
     id: 'bezier',

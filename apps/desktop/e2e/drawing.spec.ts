@@ -40,8 +40,6 @@ test('draws a panel of border, lines, an arc and a bézier', async () => {
 
   // Border (toolbar-only, no shortcut). Two corners auto-commit as four border segments.
   await window.getByRole('button', { name: 'Panel border' }).click()
-  // Drop focus off the button so later keystrokes only reach the global tool handler.
-  await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await click(100, 100)
   await click(360, 300)
 
@@ -79,4 +77,16 @@ test('draws a panel of border, lines, an arc and a bézier', async () => {
   await expect(count).toHaveText('Segments: 4') // − line (2)
   await palette.getByRole('button', { name: 'Undo' }).click()
   await expect(count).toHaveText('Segments: 0') // − border (4)
+})
+
+test('Enter finishes a line after selecting the tool with the mouse', async () => {
+  const window = await app.firstWindow()
+  const canvas = window.getByRole('main', { name: 'Design canvas' })
+  const line = window.getByRole('button', { name: 'Line (L)' })
+  await line.click()
+  await canvas.click({ position: { x: 120, y: 120 } })
+  await canvas.click({ position: { x: 240, y: 180 } })
+  await window.keyboard.press('Enter')
+  await window.keyboard.press('Control+k')
+  await expect(window.getByTestId('segment-count')).toHaveText('Segments: 1')
 })

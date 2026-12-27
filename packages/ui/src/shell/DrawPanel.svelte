@@ -193,7 +193,28 @@
             </button>
           {/each}
         </div>
-        <span class="hint" data-testid="tool-hint">{active.hint}</span>
+        {#if tools?.activeId === 'arc'}
+          <div class="chips" role="group" aria-label="Arc construction">
+            {#each [false, true] as centre (centre)}
+              <button
+                class="chip"
+                class:on={tools.centerArc === centre}
+                aria-pressed={tools.centerArc === centre}
+                disabled={tools.active}
+                onclick={() => {
+                  if (tools && tools.centerArc !== centre) tools.cycleConstruction()
+                }}
+              >
+                {centre ? 'Centre first' : 'Three points'}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <span class="hint" data-testid="tool-hint"
+          >{tools?.activeId === 'arc' && tools.centerArc
+            ? 'Click centre, start, then end direction. The start sets the radius.'
+            : active.hint}</span
+        >
         {@render guidance?.()}
       </section>
 

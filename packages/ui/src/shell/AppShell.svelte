@@ -1008,10 +1008,12 @@
   const toolHint = $derived(
     !workspace.materials
       ? workspace.hint
-      : paint.mode === 'paint' && !assignments.selectedGlassId
-        ? 'Choose glass before painting.'
-        : activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode })
-            .hint,
+      : tools.activeId === 'arc' && tools.centerArc
+        ? 'Click centre, start, then end direction.'
+        : paint.mode === 'paint' && !assignments.selectedGlassId
+          ? 'Choose glass before painting.'
+          : activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode })
+              .hint,
   )
 
   const canDraw = $derived(workspace.geometry && !controller?.readOnly)
@@ -1460,6 +1462,7 @@
           {textureTransformFor}
           lightMode={viewMode === 'light'}
           sun={light.sun}
+          projection={light.projection}
           lightTextures={controller?.doc.light.showTextures ?? true}
           photoGrain={controller?.doc.light.photoGrain ?? false}
           onCapturePhoto={exportPng ? capturePhoto : undefined}

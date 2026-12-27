@@ -1,9 +1,14 @@
 import type { Glass } from '@vitrum/model'
+import photos from './oceanside-photos.json'
 import { sheets } from './oceanside-data'
 
 // Vendor terminology belongs here. Projects store the resulting independent material.
 export const oceanside = sheets.map<Glass>(([sku, name, color, accentColor]) => ({
   id: 'oceanside-' + sku,
+  // Original catalogue JPEGs. Use the sheet area below the printed product badge.
+  ...(Object.hasOwn(photos, sku)
+    ? { swatch: photos[sku as keyof typeof photos], swatchHeader: 0.28 }
+    : {}),
   sku,
   name,
   color,

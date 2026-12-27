@@ -43,11 +43,11 @@ describe('StatusBar', () => {
     const onToggleDrawer = vi.fn()
     render(StatusBar, {
       viewport: new ViewportController(),
-      hint: 'Click two points. Hold shift for 15° increments.',
+      hint: 'Click two or more points. Enter finishes, Esc cancels.',
       onToggleDrawer,
     })
 
-    expect(screen.getByText(/Hold shift for 15°/)).toBeInTheDocument()
+    expect(screen.getByText(/Enter finishes/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Cutting list' }))
     expect(onToggleDrawer).toHaveBeenCalledOnce()

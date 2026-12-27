@@ -16,8 +16,8 @@
    * A live preview of one glass: its colour under neutral daylight, modulated by the procedural
    * surface texture — the same shading model the F-053 render view uses on the GPU, mirrored on the
    * CPU through `textureModulation`, so picking "hammered" in the glass editor looks like hammered
-   * glass will look on the panel. An uploaded swatch photo takes over as the surface (its luminance
-   * modulating the base colour), matching what the renderer does with one.
+   * glass will look on the panel. Measured and catalogue photographs supply their own colour.
+   * Older uploads modulate the base colour with luminance.
    *
    * Drawn on a 2D canvas: guarded on a null context, so it is inert (but still mounted) in jsdom.
    */
@@ -29,6 +29,8 @@
       | 'transparency'
       | 'texture'
       | 'swatch'
+      | 'swatchWidthMm'
+      | 'swatchHeader'
       | 'pattern'
       | 'accentColor'
       | 'grainMm'
@@ -110,9 +112,12 @@
       // The renderer mixes the photo's luminance into the base colour; `luminosity` over a
       // 60%-opaque draw is the 2D equivalent — hue stays the glass's, structure comes from the photo.
       ctx.save()
-      ctx.globalAlpha = 0.6
-      ctx.globalCompositeOperation = 'luminosity'
-      ctx.drawImage(photo, 0, 0, px, px)
+      const colour = glass.swatchWidthMm || glass.swatchHeader
+      ctx.globalAlpha = colour ? 1 : 0.6
+      ctx.globalCompositeOperation = colour ? 'source-over' : 'luminosity'
+      const top = photo.height * (glass.swatchHeader ?? 0)
+      const side = Math.min(photo.width, photo.height - top)
+      ctx.drawImage(photo, (photo.width - side) / 2, top, side, side, 0, 0, px, px)
       ctx.restore()
     }
   })
