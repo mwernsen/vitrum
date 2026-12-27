@@ -51,8 +51,11 @@
   const coords = $derived.by(() => {
     const world = snapped?.world ?? viewport.cursorWorld
     if (!world) return 'X —   Y —'
+    const origin = viewport.measurementOrigin
+    const x = world.x - (origin?.x ?? 0)
+    const y = world.y - (origin?.y ?? 0)
     const opts = { fractional: viewport.unit === 'in' }
-    return `X ${formatLength(world.x, viewport.unit, opts)}   Y ${formatLength(world.y, viewport.unit, opts)}`
+    return `X ${formatLength(x, viewport.unit, opts)}   Y ${formatLength(y, viewport.unit, opts)}`
   })
 
   /** Panel size as one measurement with a single unit suffix, the way a maker writes it down. */

@@ -16,6 +16,26 @@ describe('StatusBar', () => {
     expect(screen.getByLabelText('Cursor position')).toHaveTextContent('X — Y —')
   })
 
+  it('keeps snapped coordinates and ruler zero together through pan and zoom without moving geometry', async () => {
+    const { SnapController } = await import('../tools/snap.svelte')
+    const { worldToScreen } = await import('@vitrum/core')
+    const viewport = new ViewportController()
+    viewport.resize(800, 600, 1)
+    const original = viewport.transform
+    const origin = { x: 42, y: 70 }
+    viewport.measurementOrigin = origin
+    expect(viewport.transform).toBe(original)
+    viewport.pan(14, -7)
+    viewport.zoomIn()
+    expect(viewport.rulerTransform.offset).toEqual(worldToScreen(viewport.transform, origin))
+    const snap = new SnapController(viewport)
+    snap.hit = { kind: 'endpoint', world: { x: 40, y: 120 } }
+    render(StatusBar, { viewport, snap })
+    expect(screen.getByLabelText('Cursor position')).toHaveTextContent('X -2.0 mm Y 50.0 mm')
+    viewport.measurementOrigin = null
+    expect(viewport.rulerTransform).toBe(viewport.transform)
+  })
+
   it('reports the cursor position in the active unit', () => {
     const viewport = new ViewportController()
     viewport.resize(800, 600, 1)

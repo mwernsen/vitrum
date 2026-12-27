@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     pieceKey,
+    screenToWorld,
+    worldToScreen,
     type CutContour,
     type Diagnostic,
     type LabelPlacement,
@@ -8,7 +10,7 @@
     type PreviewShape,
     type ResolvedSun,
   } from '@vitrum/core'
-  import type { BBox } from '@vitrum/geometry'
+  import type { BBox, Vec2 } from '@vitrum/geometry'
   import { vec2 } from '@vitrum/geometry'
   import type { Glass, GlassId, PieceId, ReinforcementBar, Segment } from '@vitrum/model'
   import Camera from 'lucide-svelte/icons/camera'
@@ -492,7 +494,7 @@
       drawRuler(
         top,
         'x',
-        viewport.transform,
+        viewport.rulerTransform,
         size.width,
         viewport.unit,
         viewport.cursorScreen,
@@ -502,7 +504,7 @@
       drawRuler(
         left,
         'y',
-        viewport.transform,
+        viewport.rulerTransform,
         size.height,
         viewport.unit,
         viewport.cursorScreen,
@@ -543,6 +545,7 @@
   })
   $effect(() => {
     void viewport.cursorScreen
+    void viewport.rulerTransform
     void viewport.unit
     void viewport.transform
     void tools?.previewShapes
@@ -604,6 +607,68 @@
 
   let panning = $state(false)
   let spaceDown = $state(false)
+  let tapPending = false
+  let pointerButton: Element | null = null
+  let originPointer: number | null = null
+  let candidate = $state<Vec2 | null>(null)
+  const marker = $derived.by(() => {
+    const at = candidate ?? viewport.measurementOrigin
+    return at ? worldToScreen(viewport.transform, at) : null
+  })
+
+  function measurementPoint(point: Vec2) {
+    const world = screenToWorld(viewport.transform, point)
+    return snap?.resolver(world, { toolId: 'guide', anchors: [] }).world ?? world
+  }
+
+  function beginOrigin(event: PointerEvent) {
+    if (event.button !== 0 || originPointer !== null) return
+    originPointer = event.pointerId
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    event.preventDefault()
+  }
+
+  function moveOrigin(event: PointerEvent) {
+    if (event.pointerId !== originPointer) return
+    const p = localPoint(event)
+    if (p.x < 0 || p.y < 0 || p.x >= viewport.width || p.y >= viewport.height) {
+      candidate = null
+      handlePointerLeave()
+      return
+    }
+    viewport.setCursor(p)
+    updateSnap(event)
+    candidate = measurementPoint(p)
+  }
+
+  function cancelOrigin() {
+    if (originPointer === null) return
+    originPointer = null
+    candidate = null
+    handlePointerLeave()
+  }
+
+  function finishOrigin(event: PointerEvent) {
+    if (event.pointerId !== originPointer) return
+    moveOrigin(event)
+    if (!candidate) return cancelOrigin()
+    viewport.measurementOrigin = candidate
+    originPointer = null
+    candidate = null
+    stackEl.focus({ preventScroll: true })
+  }
+
+  function resetOrigin() {
+    cancelOrigin()
+    viewport.measurementOrigin = null
+  }
+
+  function loseFocus() {
+    spaceDown = tapPending = panning = false
+    lastPointer = null
+    cancelOrigin()
+    tools?.clearAxis()
+  }
   let lastPointer: { x: number; y: number } | null = null
 
   function localPoint(event: PointerEvent | MouseEvent) {
@@ -626,6 +691,8 @@
     // clicks the last toolbar button and restarts the in-progress gesture.
     if (event.button === 0) stackEl.focus({ preventScroll: true })
     if (event.button === 1 || spaceDown) {
+      tapPending = false
+      snap?.clear()
       panning = true
       lastPointer = { x: event.clientX, y: event.clientY }
       stackEl.setPointerCapture(event.pointerId)
@@ -663,11 +730,17 @@
   function handlePointerMove(event: PointerEvent) {
     const point = localPoint(event)
     viewport.setCursor(point)
+    // Remember mouse focus before keydown changes :focus-visible. A tabbed-to
+    // button still owns Space, even when the pointer rests over the canvas.
+    pointerButton = document.activeElement?.matches('button:not(:focus-visible)')
+      ? document.activeElement
+      : null
     if (panning && lastPointer) {
       viewport.pan(event.clientX - lastPointer.x, event.clientY - lastPointer.y)
       lastPointer = { x: event.clientX, y: event.clientY }
       return
     }
+    if (!drawing()) snap?.clear()
     if (placingBar()) {
       reinforce!.pointerMove(point)
     } else if (painting()) {
@@ -706,11 +779,14 @@
   }
 
   function handlePointerLeave() {
+    pointerButton = null
     viewport.setCursor(null)
     snap?.clear()
   }
 
   function handleWheel(event: WheelEvent) {
+    tapPending = false
+    snap?.clear()
     event.preventDefault()
     const rect = stackEl.getBoundingClientRect()
     const anchor = vec2(event.clientX - rect.left, event.clientY - rect.top)
@@ -760,9 +836,26 @@
     if (
       event.target instanceof HTMLElement &&
       event.target.closest('button,a,[role=tab]') &&
+      !(event.code === 'Space' && event.target === pointerButton && viewport.cursorScreen) &&
       [' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
     )
       return
+    if (originPointer !== null && event.key === 'Escape') {
+      cancelOrigin()
+      event.preventDefault()
+      return
+    }
+    if (event.code === 'Space' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault()
+      if (event.repeat || spaceDown || originPointer !== null) return
+      stackEl.focus({ preventScroll: true })
+      if (event.shiftKey) resetOrigin()
+      else {
+        spaceDown = true
+        tapPending = !panning && !!viewport.cursorScreen
+      }
+      return
+    }
     // Read-only views (cartoon F-040, light F-054): only pan/zoom keys below apply, no tool/edit keys.
     if (!readOnlyView()) {
       // The reinforcement layer (F-032) gets first refusal while active (Delete/Esc on a bar).
@@ -789,11 +882,6 @@
         return
       }
     }
-    if (event.code === 'Space' && !spaceDown) {
-      spaceDown = true
-      event.preventDefault()
-      return
-    }
     if (event.metaKey || event.ctrlKey || event.altKey) return
     switch (event.key) {
       case 'f':
@@ -819,20 +907,42 @@
   }
 
   function handleWindowKeyUp(event: KeyboardEvent) {
-    if (event.code === 'Space') spaceDown = false
+    if (event.code === 'Space') {
+      if (
+        tapPending &&
+        viewport.cursorScreen &&
+        !inactive &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        viewport.measurementOrigin = snap?.hit?.world ?? measurementPoint(viewport.cursorScreen)
+      }
+      spaceDown = tapPending = false
+    }
     tools?.handleKeyUp(event)
   }
 </script>
 
-<svelte:window
-  onkeydown={handleWindowKeyDown}
-  onkeyup={handleWindowKeyUp}
-  onblur={() => tools?.clearAxis()}
-/>
+<svelte:window onkeydown={handleWindowKeyDown} onkeyup={handleWindowKeyUp} onblur={loseFocus} />
 
 <main class="canvas" aria-label="Design canvas">
   <div class="frame" style="--ruler:{RULER_SIZE}px">
-    <div class="corner" aria-hidden="true">{viewport.unit}</div>
+    <button
+      type="button"
+      class="corner"
+      class:relative={!!viewport.measurementOrigin}
+      aria-label="Ruler origin"
+      title="Drag to set zero · Double-click to reset · Space sets zero, Shift+Space resets"
+      disabled={inactive}
+      onpointerdown={beginOrigin}
+      onpointermove={moveOrigin}
+      onpointerup={finishOrigin}
+      onlostpointercapture={cancelOrigin}
+      onpointercancel={cancelOrigin}
+      ondblclick={resetOrigin}
+      onclick={(e) => {
+        if (e.detail === 0) resetOrigin()
+      }}>{viewport.unit}</button
+    >
     <canvas class="ruler ruler-top" bind:this={rulerTopCanvas}></canvas>
     <canvas class="ruler ruler-left" bind:this={rulerLeftCanvas}></canvas>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -885,6 +995,14 @@
       />
       <canvas class="layer" bind:this={contentCanvas}></canvas>
       <canvas class="layer" bind:this={overlayCanvas}></canvas>
+      {#if marker && (candidate || (!lightMode && !renderMode))}
+        <span
+          class="origin-marker"
+          aria-hidden="true"
+          style:left={marker.x + 'px'}
+          style:top={marker.y + 'px'}
+        ></span>
+      {/if}
       {#if lightMode && onCapturePhoto}
         <button class="capture" onclick={onCapturePhoto} aria-label="Capture photo">
           <Camera size={16} strokeWidth={1.8} />
@@ -921,7 +1039,29 @@
     height: 100%;
   }
 
+  .origin-marker {
+    position: absolute;
+    pointer-events: none;
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%);
+    border: 2px solid var(--ink-950);
+    box-shadow:
+      0 0 0 1px var(--paper-0),
+      inset 0 0 0 1px var(--paper-0);
+    border-radius: 50%;
+  }
+  .corner.relative,
+  .corner:hover {
+    background: var(--ink-950);
+    color: var(--text-inverse);
+  }
   .corner {
+    cursor: crosshair;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    touch-action: none;
     grid-area: corner;
     display: grid;
     place-items: center;

@@ -59,6 +59,14 @@ export class ViewportController {
   cursorWorld = $derived(
     this.cursorScreen ? screenToWorld(this.transform, this.cursorScreen) : null,
   )
+  // Session-only measuring frame. Tools and document geometry always use transform.
+  measurementOrigin = $state<Vec2 | null>(null)
+  rulerTransform = $derived(
+    this.measurementOrigin
+      ? makeViewport(this.transform.scale, worldToScreen(this.transform, this.measurementOrigin))
+      : this.transform,
+  )
+
   grid = $derived(gridStep(this.transform.scale))
   /** Zoom relative to true 1:1 physical size (1 = actual size). */
   zoomFactor = $derived(this.transform.scale / this.pxPerMm)
