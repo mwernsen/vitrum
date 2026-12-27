@@ -86,6 +86,9 @@
   }
 
   .panel {
+    box-sizing: border-box;
+    min-width: 0;
+    overflow-wrap: anywhere;
     max-width: 100%;
     max-height: calc(100vh - var(--space-12));
     display: flex;
@@ -99,6 +102,7 @@
   }
 
   .head {
+    flex: none;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -134,17 +138,38 @@
   }
 
   .body {
+    min-height: 0;
+    min-width: 0;
     padding: var(--space-6);
     overflow-y: auto;
     font: var(--text-body);
   }
 
   .foot {
+    flex-wrap: wrap;
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-3);
     padding: var(--space-4) var(--space-6);
     border-top: 1px solid var(--border-subtle);
+  }
+  @media (max-height: 480px) {
+    .backdrop {
+      padding: var(--space-2);
+    }
+    .panel {
+      max-height: 100%;
+      overflow-y: auto;
+    }
+    .body {
+      flex: none;
+      overflow: visible;
+    }
+    .head,
+    .foot {
+      padding-block: var(--space-2);
+    }
   }
 </style>

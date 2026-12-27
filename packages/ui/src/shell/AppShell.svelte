@@ -1242,7 +1242,7 @@
     geometryIssues={diagnostics.length}
     checking={drc.running}
   />
-  <div class="body">
+  <div class="body" class:outputs={drawerOpen}>
     <ActivityRail
       active={dockSection}
       onSelect={(section) => (dockSection = section)}
@@ -1526,6 +1526,7 @@
 
   /* The positioned ancestor for the canvas chips, banner and overlays. */
   .viewport {
+    container-type: inline-size;
     position: relative;
     flex: 1;
     min-height: 0;
@@ -1577,5 +1578,21 @@
     font: 600 12px/1 var(--font-sans);
     padding: 5px 11px;
     cursor: pointer;
+  }
+  /* Give both tables and the canvas a useful width when the side panels consume most of the window. */
+  @media (max-width: 1500px) {
+    .body.outputs {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr) min(34vh, 266px);
+      grid-template-areas: 'rail dock canvas inspector' 'rail outputs outputs outputs';
+    }
+    .outputs .stage {
+      display: contents;
+    }
+    .outputs .viewport {
+      grid-area: canvas;
+      min-width: 0;
+    }
   }
 </style>

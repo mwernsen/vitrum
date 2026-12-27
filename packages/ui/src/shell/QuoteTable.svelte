@@ -134,6 +134,8 @@
   }
 
   .split {
+    min-width: 558px;
+    overflow-wrap: anywhere;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 268px;
     align-items: start;
@@ -232,5 +234,14 @@
     margin: 0;
     font: var(--text-caption);
     color: var(--amber-600);
+  }
+  @container (max-width: 840px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .summary {
+      border-left: 0;
+      border-top: 1px solid var(--border-subtle);
+    }
   }
 </style>

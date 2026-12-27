@@ -102,4 +102,18 @@
     background: var(--border-subtle);
     margin: 0 3px;
   }
+  @container (max-width: 300px) {
+    .chip {
+      right: 6px;
+      bottom: 10px;
+      max-width: calc(100% - 12px);
+      box-sizing: border-box;
+    }
+    .text {
+      padding-inline: 4px;
+    }
+    .zoom {
+      min-width: 32px;
+    }
+  }
 </style>

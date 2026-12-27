@@ -766,6 +766,8 @@
   }
 
   input[type='range'] {
+    margin-inline: 0;
+    min-width: 0;
     width: 100%;
     accent-color: var(--cobalt-500);
   }

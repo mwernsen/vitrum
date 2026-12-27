@@ -509,6 +509,9 @@
   }
 
   .line {
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
@@ -533,9 +536,6 @@
 
   .lname {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .lname .code {
@@ -546,7 +546,8 @@
     font-family: var(--font-mono);
     color: var(--ink-900);
     text-align: right;
-    white-space: nowrap;
+    margin-left: auto;
+    max-width: 100%;
   }
 
   .net {

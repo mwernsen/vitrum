@@ -137,6 +137,8 @@
 
 <style>
   .drawer {
+    container-type: inline-size;
+    max-height: 55%;
     flex: none;
     height: 266px;
     display: flex;
@@ -148,6 +150,7 @@
   }
 
   .head {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -157,6 +160,7 @@
   }
 
   .tabs {
+    max-width: 100%;
     display: inline-flex;
     gap: 4px;
   }
@@ -207,6 +211,7 @@
   }
 
   .close {
+    flex: none;
     width: 26px;
     height: 26px;
     display: inline-flex;
@@ -240,5 +245,33 @@
     padding: 14px;
     font: var(--text-small);
     color: var(--text-muted);
+  }
+  @container (max-width:560px) {
+    .tabs {
+      flex: 1 0 100%;
+    }
+    .tab {
+      padding: 5px 7px;
+      flex: 1;
+    }
+    .head {
+      gap: 4px;
+      padding: 6px 8px;
+    }
+    .meta {
+      margin-right: auto;
+      overflow-wrap: anywhere;
+    }
+    .spacer {
+      display: none;
+    }
+  }
+  @media (max-width: 1500px) {
+    .drawer {
+      grid-area: outputs;
+      min-width: 0;
+      height: auto;
+      max-height: none;
+    }
   }
 </style>

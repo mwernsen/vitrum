@@ -634,7 +634,7 @@
               <div class="cartoon-row">
                 <span class="code">{entry.code}</span>
                 <span class="legend-text">
-                  <span class="legend-name">{entry.name}</span>
+                  <span class="legend-name" title={entry.name}>{entry.name}</span>
                   {#if entry.manufacturer}<span class="hint">{entry.manufacturer}</span>{/if}
                 </span>
                 <span class="count">×{entry.count}</span>
@@ -788,7 +788,7 @@
   /* Headline panel numbers: sunken tiles so they read as facts, not controls. */
   .tiles {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 11px;
   }
 
@@ -839,12 +839,14 @@
   }
 
   .legend-text {
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     min-width: 0;
   }
 
   .code {
+    overflow-wrap: anywhere;
     font-family: var(--font-mono);
     font-weight: 600;
     font-size: 13px;
@@ -874,7 +876,7 @@
 
   .pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
   }
 
@@ -964,6 +966,8 @@
   }
 
   .slider input[type='range'] {
+    margin-inline: 0;
+    min-width: 0;
     width: 100%;
     accent-color: var(--cobalt-500);
   }

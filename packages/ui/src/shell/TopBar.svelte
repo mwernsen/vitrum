@@ -95,7 +95,7 @@
 
   <!-- The document chip: what is open, and whether it is saved. One reading, not a badge + title. -->
   <span class="doc" data-testid="document-chip">
-    <span class="doc-name">{title}</span>
+    <span class="doc-name" {title}>{title}</span>
     {#if controller}
       <span
         class="dirty"
@@ -215,13 +215,13 @@
     margin: 0 2px;
   }
 
-  /* The document identity never gets squeezed — it is how you know which panel you are editing.
-     Long names truncate at a generous ceiling rather than compressing to nothing. */
+  /* The full title remains available on hover when space is tight. */
   .doc {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 48px;
     max-width: 260px;
     padding: 5px 4px 5px 2px;
   }
@@ -340,5 +340,18 @@
     background: var(--violet-600);
     color: var(--paper-0);
     font: 600 11.5px/1 var(--font-sans);
+  }
+  @media (max-width: 1150px) {
+    .topbar {
+      gap: 5px;
+      padding-inline: 8px;
+    }
+    .avatar,
+    .rule {
+      display: none;
+    }
+    .view {
+      padding-inline: 7px;
+    }
   }
 </style>

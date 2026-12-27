@@ -201,7 +201,7 @@
                 {/if}
               </div>
               <div class="hero-meta">
-                <strong class="hero-name">{hero.entry.name}</strong>
+                <strong class="hero-name" title={hero.entry.name}>{hero.entry.name}</strong>
                 <span class="figures">
                   edited {relativeTime(editedAt(hero.entry))}{#if panelFigures(hero.entry)}
                     · {panelFigures(hero.entry)}{/if}

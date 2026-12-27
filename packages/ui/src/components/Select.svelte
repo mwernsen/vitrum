@@ -57,6 +57,9 @@
 
 <style>
   .field {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -78,6 +81,8 @@
   select {
     appearance: none;
     width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
     box-sizing: border-box;
     color: var(--text-body);
     background: var(--paper-0);

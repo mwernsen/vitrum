@@ -135,7 +135,7 @@
           </div>
           <div class="meta">
             <div class="line">
-              <span class="label">
+              <span class="label" title={snapshot.label}>
                 {snapshot.label ?? 'Auto snapshot'}
               </span>
               {#if snapshot.kind === 'manual'}
@@ -295,7 +295,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: 56px 1fr;
+    grid-template-columns: 56px minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-2);
     border-radius: var(--radius-md);
@@ -363,6 +363,7 @@
   }
 
   .snap-note {
+    overflow-wrap: anywhere;
     margin: 2px 0 0;
     font: var(--text-caption);
     color: var(--ink-600);

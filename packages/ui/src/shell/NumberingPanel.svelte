@@ -87,7 +87,7 @@
               onchange={(v) => onSetCode(entry.glassId, v.trim())}
             />
             <span class="legend-name">
-              <span class="name">{entry.name}</span>
+              <span class="name" title={entry.name}>{entry.name}</span>
               {#if entry.manufacturer}<span class="maker">{entry.manufacturer}</span>{/if}
             </span>
             <span class="count">{entry.count}</span>
@@ -176,6 +176,7 @@
   }
 
   .legend-name {
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     min-width: 0;

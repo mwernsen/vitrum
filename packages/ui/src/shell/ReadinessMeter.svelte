@@ -216,7 +216,8 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-pop);
-    overflow: hidden;
+    max-height: calc(100vh - 78px);
+    overflow-y: auto;
   }
 
   .pop-head {
@@ -293,5 +294,10 @@
   .action {
     font: 600 11.5px/1 var(--font-sans);
     color: var(--link);
+  }
+  @media (max-width: 1040px) {
+    .segs {
+      display: none;
+    }
   }
 </style>

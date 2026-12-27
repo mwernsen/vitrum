@@ -137,6 +137,8 @@
   }
 
   .table {
+    min-width: 738px;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
   }
@@ -209,6 +211,7 @@
   }
 
   .totals {
+    flex-wrap: wrap;
     display: flex;
     gap: 26px;
     padding: 11px 14px;

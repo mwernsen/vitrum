@@ -118,9 +118,6 @@
       value={collection}
       onchange={(v) => (collection = v)}
     />
-    {#if supplier}<small>Estimated colours, textures and sizes. Check a physical sample.</small
-      >{/if}
-
     <Select
       size="sm"
       label="Hue"
@@ -143,6 +140,8 @@
       onchange={(v) => (texture = v as TextureTag | '')}
     />
     <span class="count" data-testid="glass-home-count">{shown.length} of {source.length}</span>
+    {#if supplier}<small>Estimated colours, textures and sizes. Check a physical sample.</small
+      >{/if}
   </div>
 
   {#if shown.length === 0}
@@ -223,6 +222,7 @@
   }
 
   .head {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -232,17 +232,20 @@
     flex: 1;
     margin: 0;
     font: var(--text-h2);
+    line-height: 1.3;
     letter-spacing: var(--tracking-tight);
     color: var(--text-strong);
   }
 
   .head-actions {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: var(--space-2);
   }
 
   .facets {
+    row-gap: var(--space-2);
     display: flex;
     align-items: end;
     gap: var(--space-3);
@@ -266,7 +269,7 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
     gap: 16px;
   }
 
@@ -305,17 +308,13 @@
   .name {
     font: var(--text-h4);
     color: var(--text-strong);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .commercial {
     font: var(--text-caption);
     color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   .tags {
@@ -334,5 +333,10 @@
     margin: 0;
     font: var(--text-body);
     color: var(--text-body);
+  }
+  .facets small {
+    flex-basis: 100%;
+    font: var(--text-caption);
+    color: var(--text-muted);
   }
 </style>

@@ -145,4 +145,16 @@
     flex: 1;
     font: 500 12px/1 var(--font-sans);
   }
+  @container (max-width: 430px) {
+    .cluster {
+      bottom: 60px;
+      left: 8px;
+    }
+    .popover {
+      box-sizing: border-box;
+      max-width: calc(100cqw - 16px);
+      max-height: min(174px, 30vh);
+      overflow-y: auto;
+    }
+  }
 </style>

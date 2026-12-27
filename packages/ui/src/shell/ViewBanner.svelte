@@ -54,4 +54,15 @@
     font-size: 11px;
     color: color-mix(in srgb, var(--paper-0) 60%, transparent);
   }
+  @container (max-width: 370px) {
+    .banner {
+      width: max-content;
+      max-width: calc(100% - 44px);
+      white-space: normal;
+      border-radius: var(--radius-md);
+    }
+    .meta {
+      display: none;
+    }
+  }
 </style>

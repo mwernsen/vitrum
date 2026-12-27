@@ -84,6 +84,7 @@ pnpm lint          # ESLint (flat config, TypeScript + Svelte)
 pnpm format:check  # Prettier
 pnpm check         # tsc + svelte-check per package
 pnpm test          # Vitest unit/component tests (core + ui)
+pnpm test:layout   # Headless Chrome desktop layout checks (see docs/design/layout.md)
 pnpm test:e2e      # Playwright driving the built Electron app
 ```
 

@@ -156,4 +156,9 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-pop);
   }
+  @media (max-width: 1040px) {
+    .detail {
+      display: none;
+    }
+  }
 </style>

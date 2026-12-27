@@ -138,6 +138,7 @@
   }
 
   .bar {
+    box-sizing: border-box;
     position: relative;
     height: 44px;
     min-width: 40px;

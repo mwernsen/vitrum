@@ -58,6 +58,9 @@
 
 <style>
   .field {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -73,6 +76,8 @@
 
   input {
     width: 100%;
+    min-width: 0;
+    text-overflow: ellipsis;
     box-sizing: border-box;
     color: var(--text-strong);
     background: var(--paper-0);

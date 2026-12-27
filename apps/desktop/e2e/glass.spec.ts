@@ -158,3 +158,16 @@ test('registers the clipboard roles on the Edit menu (paste in any text field)',
   expect(editRoles).toContain('paste')
   expect(editRoles).toContain('selectall')
 })
+
+test('supplier cards and actions fit the glass sidebar', async () => {
+  const window = await editorWindow(app)
+  await window.getByRole('button', { name: 'Glass', exact: true }).click()
+  const palette = window.getByRole('region', { name: 'Glass palette' })
+  await palette.getByLabel('Collection', { exact: true }).selectOption('oceanside')
+  const list = palette.getByRole('list')
+  await expect(list.getByRole('listitem')).toHaveCount(319)
+  await window.evaluate(async () => {
+    await document.fonts.ready
+  })
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})

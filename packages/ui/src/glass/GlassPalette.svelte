@@ -163,8 +163,7 @@
         value={collection}
         onchange={(v) => (collection = v)}
       />
-      {#if supplier}<small>Estimated colours, textures and sizes. Check a physical sample.</small
-        >{/if}
+      {#if supplier}<small>Estimates only. Check a glass sample.</small>{/if}
     {/if}
     <Select
       size="sm"
@@ -174,16 +173,18 @@
     />
     <Select
       size="sm"
-      options={TRANSPARENCY_OPTIONS}
-      value={transparency}
-      onchange={(v) => (transparency = v as TransparencyClass | '')}
-    />
-    <Select
-      size="sm"
       options={TEXTURE_OPTIONS}
       value={texture}
       onchange={(v) => (texture = v as TextureTag | '')}
     />
+    <div class="transparency">
+      <Select
+        size="sm"
+        options={TRANSPARENCY_OPTIONS}
+        value={transparency}
+        onchange={(v) => (transparency = v as TransparencyClass | '')}
+      />
+    </div>
   </div>
 
   <p class="count" data-testid="glass-count">{shown.length} of {activeGlasses.length}</p>
@@ -206,11 +207,8 @@
               <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
               <span class="meta">
                 <span class="name">{glass.name}</span>
-                <span class="sub"
-                  >{glass.sku ? glass.sku + ' · ' : ''}{cap(glass.transparency)} · {cap(
-                    glass.texture,
-                  )}</span
-                >
+                {#if glass.sku}<span class="sub">{glass.sku}</span>{/if}
+                <span class="sub">{cap(glass.transparency)} · {cap(glass.texture)}</span>
               </span>
             </button>
             {#if onSelect}
@@ -296,8 +294,12 @@
 
   .filters {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
+  }
+
+  .transparency {
+    grid-column: 1 / -1;
   }
 
   .count {
@@ -318,6 +320,8 @@
     margin: 0;
     padding: 0;
     display: grid;
+    /* Long names must not set the minimum width of the entire list. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     /* Fills the rest of the panel. The floor keeps a usable list on a short window — and makes
        the dock scroll rather than clip when even that no longer fits. */
@@ -332,13 +336,15 @@
   }
 
   .grid :global(.card) {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
     align-items: center;
-    gap: var(--space-2);
+    column-gap: var(--space-1);
   }
 
   .glass {
-    flex: 1;
+    grid-row: 1 / -1;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -367,20 +373,20 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
+    white-space: normal;
+    overflow-wrap: anywhere;
     min-width: 0;
   }
 
   .name {
     font: var(--text-small);
     color: var(--text-strong);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .sub {
     font-family: var(--font-mono);
     font-size: 11px;
+    line-height: 1.3;
     color: var(--text-muted);
   }
 
@@ -388,5 +394,18 @@
     display: flex;
     gap: var(--space-2);
     margin-top: var(--space-1);
+  }
+  .filters small {
+    align-self: center;
+    font: var(--text-caption);
+    color: var(--text-muted);
+  }
+  @media (max-height: 700px) {
+    .palette {
+      gap: var(--space-1);
+    }
+    .grid {
+      min-height: 5rem;
+    }
   }
 </style>

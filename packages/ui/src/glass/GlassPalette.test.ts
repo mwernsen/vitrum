@@ -71,9 +71,9 @@ describe('GlassPalette (F-022)', () => {
   it('filters by transparency facet (FR-3)', async () => {
     const user = userEvent.setup()
     render(GlassPalette, { library, libraryActions: actions() })
-    // The transparency select is the third combobox (after collection and hue).
+    // The transparency select is the last combobox.
     const selects = screen.getAllByRole('combobox')
-    await user.selectOptions(selects[2]!, 'opaque')
+    await user.selectOptions(selects.at(-1)!, 'opaque')
     expect(screen.getByTestId('glass-count')).toHaveTextContent('1 of 3')
     expect(screen.getByText('Navy opaque')).toBeInTheDocument()
   })
