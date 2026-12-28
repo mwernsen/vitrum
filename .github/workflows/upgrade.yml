@@ -1,0 +1,78 @@
+name: Verify public upgrade
+
+on:
+  workflow_dispatch:
+    inputs:
+      previous:
+        description: Previous published version without v
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/desktop
+    env:
+      OLD: ${{ inputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Locate previous public installers
+        shell: bash
+        run: |
+          [[ "$OLD" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "BASE=https://github.com/mwernsen/vitrum/releases/download/v$OLD" >> "$GITHUB_ENV"
+
+      - name: Download via Windows updater and install cached setup silently
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dest = "$env:RUNNER_TEMP\Vitrum"
+          function Install-Vitrum($file) {
+            $result = Start-Process $file -ArgumentList "/S /D=$dest" -Wait -PassThru
+            if ($result.ExitCode -ne 0) { throw "Setup failed with code $($result.ExitCode)" }
+          }
+          curl.exe -fsSL "$env:BASE/Vitrum-Setup-$env:OLD.exe" -o old.exe
+          Install-Vitrum "$PWD\old.exe"
+          node check-upgrade.mjs "$dest\Vitrum.exe" "$env:OLD" windows
+          if ($LASTEXITCODE -ne 0) { throw "Update check failed" }
+          $cached = Get-ChildItem "$env:LOCALAPPDATA\@vitrumdesktop-updater\pending\*.exe"
+          Install-Vitrum $cached.FullName
+          node smoke.mjs "$dest\Vitrum.exe"
+
+      - name: Check Debian notification and upgrade AppImage in place
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL "$BASE/Vitrum-$OLD-amd64.deb" -o old.deb
+          sudo apt-get update -qq
+          sudo apt-get install -y ./old.deb
+          xvfb-run -a node check-upgrade.mjs "$(command -v vitrum)" "$OLD" manual
+          curl -fsSL "$BASE/Vitrum-$OLD-x86_64.AppImage" -o Vitrum.AppImage
+          chmod +x Vitrum.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          xvfb-run -a node check-upgrade.mjs "$PWD/Vitrum.AppImage" "$OLD" appimage
+          xvfb-run -a node smoke.mjs "$PWD/Vitrum.AppImage"
+
+      - name: Check macOS notification
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL "$BASE/Vitrum-$OLD-universal.dmg" -o old.dmg || curl -fsSL "$BASE/Vitrum-$OLD-arm64.dmg" -o old.dmg
+          hdiutil attach old.dmg -readonly -nobrowse -mountpoint "$RUNNER_TEMP/volume"
+          ditto "$RUNNER_TEMP/volume/Vitrum.app" "$RUNNER_TEMP/Vitrum.app"
+          hdiutil detach "$RUNNER_TEMP/volume"
+          node check-upgrade.mjs "$RUNNER_TEMP/Vitrum.app/Contents/MacOS/Vitrum" "$OLD" manual

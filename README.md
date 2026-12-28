@@ -47,14 +47,6 @@ Open the practice file and try changing a piece in **Glass preview**. Switch to
 [Download the latest public release](https://mwernsen.github.io/vitrum/). This README
 describes the development branch, which may be ahead of the public installers.
 
-### Updates from v0.7.0 onward
-
-Packaged builds check GitHub for stable releases 15 seconds after startup and daily
-while running. Use **Help → Check for Updates** to check manually. Windows and Linux
-AppImage users can approve the download and choose when to restart. On macOS and
-Debian package installs, the prompt opens the release page for manual installation.
-Older builds without this menu need a manual upgrade first.
-
 ## For makers
 
 The idea is simple: the software should feel like part of the craft, not a tax on
