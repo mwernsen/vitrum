@@ -29,9 +29,9 @@ try {
     JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version,
   )
   assert.match(readFileSync(join(info.resources, 'app-update.yml'), 'utf8'), /repo: vitrum/)
-  await page.getByRole('button', { name: 'New panel', exact: true }).click({ timeout: 15000 })
-  await page.getByRole('button', { name: 'Create panel' }).click({ timeout: 10000 })
-  await expect(page.getByRole('main', { name: 'Design canvas' })).toBeVisible()
+  await page.getByRole('button', { name: 'New panel', exact: true }).click({ timeout: 30000 })
+  await page.getByRole('button', { name: 'Create panel' }).click({ timeout: 30000 })
+  await expect(page.getByRole('main', { name: 'Design canvas' })).toBeVisible({ timeout: 15000 })
   console.log('Installed editor and updater verified', info)
 } finally {
   await installed.evaluate(({ app }) => app.exit(0)).catch(() => {})

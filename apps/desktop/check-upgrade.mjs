@@ -75,6 +75,10 @@ try {
         { timeout: 30000 },
       )
       .toBe(true)
+    console.log('AppImage replaced. Verifying with a fresh launcher.')
+    // Restart inherits open Playwright pipes. End this driver after the
+    // replacement assertion so xvfb-run can close its disposable display.
+    process.exit(0)
   }
 } finally {
   await installed.evaluate(({ app }) => app.exit(0)).catch(() => {})
