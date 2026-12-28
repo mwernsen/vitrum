@@ -27,6 +27,17 @@ write code, or both, you're in the right place.
 > allow it under System Settings → Privacy & Security). If macOS ever calls a build
 > _damaged_, that is a signing fault on our side — please open an issue.
 
+[Download the latest public release](https://mwernsen.github.io/vitrum/). This README
+describes the development branch, which may be ahead of the public installers.
+
+### Updates from v0.7.0 onward
+
+Packaged builds check GitHub for stable releases 15 seconds after startup and daily
+while running. Use **Help → Check for Updates** to check manually. Windows and Linux
+AppImage users can approve the download and choose when to restart. On macOS and
+Debian package installs, the prompt opens the release page for manual installation.
+Older builds without this menu need a manual upgrade first.
+
 ## A look inside
 
 ![Vitrum's design view: a stained-glass panel mid-cut, with a layers list, lead-came technique settings, and a live readiness strip up top](docs/screenshots/home.png)

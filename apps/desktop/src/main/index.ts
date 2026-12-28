@@ -13,6 +13,7 @@ import {
 } from 'electron'
 
 import { recoveryQueue, replaceFile } from './files'
+import { checkUpdates } from './updates'
 
 const queueRecovery = recoveryQueue()
 const clearRecovery = () => queueRecovery(() => rm(autosavePath(), { force: true }))
@@ -257,6 +258,16 @@ function buildMenu(): void {
     { label: 'Edit', submenu: editItems },
     { role: 'viewMenu' },
     { role: 'windowMenu' },
+    {
+      label: 'Help',
+      submenu: [
+        {
+          label: 'Check for Updates…',
+          enabled: app.isPackaged,
+          click: () => void checkUpdates(() => documentDirty, true),
+        },
+      ],
+    },
   ]
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
@@ -576,6 +587,11 @@ void app.whenReady().then(() => {
   buildMenu()
   createWindow()
   createTray()
+  if (app.isPackaged) {
+    const check = () => void checkUpdates(() => documentDirty)
+    setTimeout(check, 15000).unref()
+    setInterval(check, 24 * 60 * 60 * 1000).unref()
+  }
 
   // Set the dock icon on macOS (higher-res than the BrowserWindow icon).
   if (process.platform === 'darwin') {

@@ -1,6 +1,6 @@
 {
   "name": "@vitrum/desktop",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "CAD-grade design application for stained glass",
   "author": "Mathieu Wernsen <mwn@synadia.nl>",
@@ -28,5 +28,8 @@
     "svelte": "^5.56.6",
     "typescript": "^5.9.3",
     "vite": "^7.3.6"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

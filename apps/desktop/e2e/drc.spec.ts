@@ -56,7 +56,7 @@ test('runs checks, lists violations, and waives one with a note', async () => {
 
   // Open the Check dock and run the checks.
   await window.getByRole('button', { name: 'Checks' }).click()
-  await window.getByRole('button', { name: 'Run checks' }).click()
+  await window.getByRole('button', { name: 'Re-run' }).click()
 
   // Both rules fire; the readiness meter's checks step counts them.
   const queue = window.getByLabel('Violations')

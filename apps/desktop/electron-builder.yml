@@ -1,14 +1,14 @@
 # Packaging for the Vitrum desktop app (electron-builder).
 #
-# The renderer, main and preload bundles in out/ are self-contained (main and
-# preload import only electron + node builtins; the renderer bundles the
-# workspace packages), so no node_modules ship in the package — all workspace
-# deps are devDependencies by design. build/icon.png is a placeholder rendered
-# from the design-system logo; replace it when brand assets are finalised.
+# The renderer bundles workspace packages. electron-builder ships electron-updater
+# and its runtime dependencies alongside the main bundle.
 appId: com.github.mwernsen.vitrum
 productName: Vitrum
 directories:
   buildResources: build
+extraResources:
+  - from: resources
+    to: .
 files:
   - out/**
 

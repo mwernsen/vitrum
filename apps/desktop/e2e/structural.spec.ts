@@ -50,7 +50,7 @@ test('flags an oversized panel and clears it with a reinforcement bar', async ()
 
   // Run the checks and see the reinforcement violation.
   await window.getByRole('button', { name: 'Checks' }).click()
-  await window.getByRole('button', { name: 'Run checks' }).click()
+  await window.getByRole('button', { name: 'Re-run' }).click()
   // Scope to the queue: Cockpit v2 also promotes the top violation into a "Fix next" card, so the
   // title appears twice.
   const queue = window.getByLabel('Violations')
