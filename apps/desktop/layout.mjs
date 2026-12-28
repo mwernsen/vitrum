@@ -134,6 +134,31 @@ try {
     await audit('new')
     await page.keyboard.press('Escape')
     await click(/Glass library/)
+    await click('New glass')
+    const chooser = page.waitForEvent('filechooser')
+    await click('Create from photograph')
+    const sample = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 80
+      canvas.height = 120
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, 80, 120)
+      ctx.fillStyle = 'black'
+      for (let x = 0; x < 80; x += 8) ctx.fillRect(x, 0, 4, 120)
+      return canvas.toDataURL().split(',')[1]
+    })
+    await (
+      await chooser
+    ).setFiles({ name: 'Ridges.png', mimeType: 'image/png', buffer: Buffer.from(sample, 'base64') })
+    await page.getByText(/Backlit preview ·/).waitFor()
+    await page.getByLabel('Crop zoom').fill('1.5')
+    await page.getByLabel('Horizontal crop').fill('75')
+    await page.getByLabel('Direction (°)').fill('45')
+    await audit('photo relief')
+    await click('Remove relief')
+    await page.getByRole('button', { name: 'Create from photograph' }).waitFor()
+    await page.keyboard.press('Escape')
     await page.getByLabel('Collection', { exact: true }).selectOption('oceanside')
     await audit('catalogue')
     const decoded = await page.locator('.glass-home .card').evaluateAll(async (cards) => {

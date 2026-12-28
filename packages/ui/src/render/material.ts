@@ -5,6 +5,22 @@ export const MATERIAL_GLSL = `
 uniform sampler2D uPhoto;
 uniform float uPhotoWidth;
 uniform float uPhotoHeader;
+uniform vec4 uSurface; // relief mm (-1 for colour swatches), radians, distortion, transmission
+uniform vec2 uSeeds; // bubble density and radius in mm
+
+float measuredHeight(vec2 p) {
+  vec2 pixels=vec2(textureSize(uPhoto,0));
+  vec2 uv=p/max(uPhotoWidth,1.0)*vec2(1.,pixels.x/pixels.y);
+  float h=texture(uPhoto,uv).r;
+  if(uSeeds.x>0.) {
+    vec2 grid=p/(uSeeds.y*5.);
+    vec2 cell=floor(grid);
+    vec2 offset=vec2(hash(cell),hash(cell+7.))*.5+.25;
+    float r=length(fract(grid)-offset)*5.;
+    h+=step(hash(cell+17.),uSeeds.x)*.55*(1.-smoothstep(.0,1.,r));
+  }
+  return h;
+}
 uniform vec3 uWhiteLit;
 uniform int uPattern;
 uniform int uFinish;
@@ -51,6 +67,17 @@ vec3 surfaceNormal(vec2 q, float blend, inout vec3 col) {
   float hy = heightAt(q + vec2(0.0, st), hfreq);
   vec3 n = normalize(vec3(-(hx - h0) * uRelief / st, -(hy - h0) * uRelief / st, 1.0));
 
+  if(uSurface.x>=0.0 && uPhotoWidth>0.) {
+    float c=cos(uSurface.y),s=sin(uSurface.y);
+    mat2 turn=mat2(c,s,-s,c);
+    vec2 p=transpose(turn)*q;
+    float stepMm=max(.08,uPhotoWidth/float(textureSize(uPhoto,0).x));
+    vec2 dx=vec2(stepMm,0.);
+    vec2 slope=vec2(measuredHeight(p+dx)-measuredHeight(p-dx),
+                    measuredHeight(p+dx.yx)-measuredHeight(p-dx.yx))/(2.*stepMm);
+    n=normalize(vec3(-turn*slope*uSurface.x,1.));
+    col*=uSurface.w;
+  }
   // Beer–Lambert: a tilted surface lengthens the optical path, so relief shows up as varying colour
   // *depth* rather than as varying brightness — the thing that makes glass read as a slab. Relative
   // to the reference thickness, so a flat 3 mm sheet reproduces litColor exactly.
@@ -63,7 +90,7 @@ vec3 surfaceNormal(vec2 q, float blend, inout vec3 col) {
   col *= vec3(1.0 + d * uHueDrift, 1.0 + d * uHueDrift * 0.15, 1.0 - d * uHueDrift);
 
   // Printed swatches show ribs at an unknown pitch. Avoid a second crossing pattern.
-  if (uPhotoWidth != 0.0 && !(uTexKind == 6 && uPhotoHeader > 0.0)) {
+  if (uSurface.x<0. && uPhotoWidth != 0.0 && !(uTexKind == 6 && uPhotoHeader > 0.0)) {
     vec2 pixels = vec2(textureSize(uPhoto,0));
     float w = uPhotoWidth > 0.0 ? uPhotoWidth : 240.0;
     vec2 physical = vec2(w,w*pixels.y/pixels.x);
@@ -122,12 +149,17 @@ vec3 daylight(vec3 col, vec2 q, vec3 n, mat2 rotation, vec3 light) {
   vec3 face = normalize(vec3(slope,1.0));
   vec3 transmitted = refract(vec3(0.,0.,-1.),face,1./1.52);
   vec2 exitPoint = vWorld + transmitted.xy*uThickness/max(-transmitted.z,.1);
-  vec2 ray = exitPoint * .006 + slope * 2.4;
+  vec2 ray = exitPoint * .006 + slope * 2.4 * uSurface.z;
   float sky = gnoise(ray + vec2(2.4,8.1));
   float diffuse = gnoise(ray * 3.2 + 7.3);
   float variation = (sky-.5)*1.6 + (diffuse-.5)*.8;
   float depth = body*.85 + roll*.58 + fine*.38*resolved;
   float detail = uTexKind == 0 ? .43 : .72;
+  // Directional window light gives the two faces of a ridge different brightness.
+  if(uSurface.x>=0.) {
+    float facing=dot(slope,vec2(.88,-.47));
+    col *= exp2(clamp(facing*uSurface.z*1.65,-1.25,.65));
+  }
   col *= exp2(depth * detail + uGloss * variation * .82);
   // A soft reflected strip of sky breaks up where the face undulates.
   float angle = dot(slope,vec2(.42,.91)) + (sky-.5)*.08;

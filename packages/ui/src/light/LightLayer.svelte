@@ -101,6 +101,7 @@
               swatchKey: glass.id,
               swatchWidthMm: glass.swatchWidthMm,
               swatchHeader: glass.swatchHeader,
+              photoSurface: glass.photoSurface,
             }
           : {}),
         ring: piece.ring,

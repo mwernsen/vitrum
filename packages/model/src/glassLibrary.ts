@@ -156,7 +156,22 @@ function normalizeGlass(value: unknown): Glass | null {
     ? (g['texture'] as Glass['texture'])
     : 'smooth'
   const thicknessMm = typeof g['thicknessMm'] === 'number' ? g['thicknessMm'] : 3
+  const surface = g['photoSurface'] as Record<string, unknown> | undefined
+  function bounded(key: string, max: number, min = 0) {
+    const value = surface?.[key]
+    return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+  }
   const glass: Glass = {
+    ...(typeof g['swatch'] === 'string' &&
+    bounded('depth', 3) &&
+    bounded('angle', 360, -360) &&
+    bounded('distortion', 3) &&
+    bounded('gloss', 1) &&
+    bounded('transmission', 1) &&
+    bounded('bubbles', 1) &&
+    bounded('size', 5, 0.1)
+      ? { photoSurface: surface as Glass['photoSurface'] }
+      : {}),
     id: g['id'],
     name: g['name'],
     color,

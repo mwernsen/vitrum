@@ -8,6 +8,8 @@
   import Select from '../components/Select.svelte'
 
   import { downscaleImage } from './downscale'
+  import PhotoMaterial from './PhotoMaterial.svelte'
+  let busy = $state(false)
   import GlassPreview from './GlassPreview.svelte'
 
   interface Props {
@@ -122,7 +124,7 @@
     draft = { ...draft, swatch: undefined, swatchWidthMm: undefined, swatchHeader: undefined }
   }
 
-  const canSave = $derived(draft.name.trim().length > 0)
+  const canSave = $derived(!busy && draft.name.trim().length > 0)
 
   function save(): void {
     if (!canSave) return
@@ -138,6 +140,7 @@
   <div class="grid">
     <Input label="Name" value={draft.name} onchange={(v) => (draft = { ...draft, name: v })} />
 
+    <PhotoMaterial bind:draft bind:busy />
     <!-- Appearance: the fields on the left, a live preview of the glass beside them, so the
          texture and transparency being picked are visible rather than guessed from their names. -->
     <div class="appearance">
@@ -170,19 +173,19 @@
             value={draft.transparency}
             onchange={(v) => (draft = { ...draft, transparency: v as Glass['transparency'] })}
           />
-          <Select
-            label="Texture"
-            options={textureOptions}
-            value={draft.texture}
-            onchange={(v) => (draft = { ...draft, texture: v as Glass['texture'] })}
-          />
+          {#if !draft.photoSurface}<Select
+              label="Texture"
+              options={textureOptions}
+              value={draft.texture}
+              onchange={(v) => (draft = { ...draft, texture: v as Glass['texture'] })}
+            />{/if}
         </div>
       </div>
 
-      <div class="preview-field">
-        <span class="label">Preview</span>
-        <GlassPreview glass={draft} />
-      </div>
+      {#if !draft.photoSurface}<div class="preview-field">
+          <span class="label">Preview</span>
+          <GlassPreview glass={draft} />
+        </div>{/if}
     </div>
 
     <div class="row">
@@ -271,42 +274,42 @@
       {/each}
     </div>
 
-    <div class="swatch-field">
-      <span class="label">Swatch image</span>
-      {#if draft.swatch}
-        <div class="swatch-preview">
-          <img src={draft.swatch} alt="Glass swatch" />
-          <Button size="sm" variant="ghost" onclick={clearSwatch}>Remove</Button>
-        </div>
-        <Input
-          label="Photographed width (mm)"
-          value={draft.swatchWidthMm?.toString() ?? ''}
-          onchange={(v) => {
-            const width = num(v)
-            draft = { ...draft, swatchWidthMm: width && width > 0 ? width : undefined }
-          }}
+    {#if !draft.photoSurface}<div class="swatch-field">
+        <span class="label">Swatch image</span>
+        {#if draft.swatch}
+          <div class="swatch-preview">
+            <img src={draft.swatch} alt="Glass swatch" />
+            <Button size="sm" variant="ghost" onclick={clearSwatch}>Remove</Button>
+          </div>
+          <Input
+            label="Photographed width (mm)"
+            value={draft.swatchWidthMm?.toString() ?? ''}
+            onchange={(v) => {
+              const width = num(v)
+              draft = { ...draft, swatchWidthMm: width && width > 0 ? width : undefined }
+            }}
+          />
+          <p class="hint">
+            {draft.swatchHeader
+              ? 'Catalogue photo. Scale estimated unless you supply a width.'
+              : 'Enter the width of a white-balanced backlit photo to use its colours. Leave blank for texture only.'}
+          </p>
+        {:else}
+          <Button size="sm" variant="secondary" onclick={() => fileInput?.click()}>
+            Upload image
+          </Button>
+          <p class="hint">Downscaled to 512 px on import.</p>
+        {/if}
+        {#if swatchError}<p class="error">{swatchError}</p>{/if}
+        <input
+          bind:this={fileInput}
+          class="visually-hidden"
+          type="file"
+          accept="image/*"
+          aria-label="Swatch image file"
+          onchange={onSwatchFile}
         />
-        <p class="hint">
-          {draft.swatchHeader
-            ? 'Catalogue photo. Scale estimated unless you supply a width.'
-            : 'Enter the width of a white-balanced backlit photo to use its colours. Leave blank for texture only.'}
-        </p>
-      {:else}
-        <Button size="sm" variant="secondary" onclick={() => fileInput?.click()}>
-          Upload image
-        </Button>
-        <p class="hint">Downscaled to 512 px on import.</p>
-      {/if}
-      {#if swatchError}<p class="error">{swatchError}</p>{/if}
-      <input
-        bind:this={fileInput}
-        class="visually-hidden"
-        type="file"
-        accept="image/*"
-        aria-label="Swatch image file"
-        onchange={onSwatchFile}
-      />
-    </div>
+      </div>{/if}
   </div>
 
   {#snippet footer()}

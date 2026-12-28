@@ -10,6 +10,12 @@ export function collectionGlasses(value: string, personal: Glass[]) {
 }
 export function chip(glass: Glass) {
   const { color, accentColor } = glass
+  if (glass.swatch) {
+    const tint = glass.photoSurface
+      ? 'background-color: ' + color + ';background-blend-mode: soft-light;'
+      : ''
+    return `background-image: url(${glass.swatch}); background-size: cover; background-position:center; ${tint}`
+  }
   return glass.pattern &&
     accentColor &&
     [color, accentColor].every((c) => /^#[0-9a-f]{6}$/i.test(c))

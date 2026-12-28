@@ -493,7 +493,7 @@ export function createLightRenderer(canvas: HTMLCanvasElement): LightRenderer | 
         // The textures toggle turns the whole material off, relief included.
         gl.uniform1f(e.uRelief, scene.showTextures ? surf.reliefMm : 0)
         gl.uniform1f(e.uStep, surf.normalStepMm)
-        gl.uniform1f(e.uGloss, scene.showTextures ? surf.gloss : 0)
+        gl.uniform1f(e.uGloss, scene.showTextures ? (piece.photoSurface?.gloss ?? surf.gloss) : 0)
         gl.uniform1f(e.uHueDrift, scene.showTextures ? surf.hueDrift : 0)
         gl.uniform1f(e.uThickness, piece.thicknessMm)
         gl.uniform3f(e.uColor, lit.r, lit.g, lit.b)

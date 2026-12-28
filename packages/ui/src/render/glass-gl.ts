@@ -65,6 +65,7 @@ export interface GlassPieceInput {
   /** Key into `resolveSwatch` for the glass's photo swatch, if any (swatch-photo modulation). */
   readonly swatchKey?: string
   readonly swatchWidthMm?: number
+  readonly photoSurface?: import('@vitrum/model').Glass['photoSurface']
   readonly swatchHeader?: number
   readonly textureTransform: TextureTransform
 }
@@ -590,7 +591,7 @@ export function createGlassRenderer(canvas: HTMLCanvasElement): GlassRenderer | 
         gl.uniform3f(g.uLight, room.r, room.g, room.b)
         gl.uniform1f(g.uRelief, surf.reliefMm)
         gl.uniform1f(g.uStep, surf.normalStepMm)
-        gl.uniform1f(g.uGloss, surf.gloss)
+        gl.uniform1f(g.uGloss, piece.photoSurface?.gloss ?? surf.gloss)
         gl.uniform1f(g.uHueDrift, surf.hueDrift)
         gl.uniform1f(g.uThickness, piece.thicknessMm)
         gl.uniform3f(g.uColor, lit.r, lit.g, lit.b)

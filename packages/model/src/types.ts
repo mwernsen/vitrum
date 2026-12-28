@@ -121,6 +121,16 @@ export interface Glass {
    * import (cap ~512 px, F-022 FR-5) so project files stay small.
    */
   readonly swatch?: string
+  /** When set, the swatch contains estimated monochrome height rather than pigment. */
+  readonly photoSurface?: Readonly<{
+    depth: number
+    angle: number
+    distortion: number
+    gloss: number
+    transmission: number
+    bubbles: number
+    size: number
+  }>
   /** Width of the photographed area in mm. Omit for legacy luminance-only swatches. */
   readonly swatchWidthMm?: number
   /** Fraction occupied by a catalogue header, outside the usable photo. */

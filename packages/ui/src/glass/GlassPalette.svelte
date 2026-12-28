@@ -132,11 +132,6 @@
     activeActions.duplicate(id)
     editorOpen = false
   }
-
-  function swatchStyle(glass: Glass): string {
-    if (glass.swatch) return `background-image: url(${glass.swatch}); background-size: cover;`
-    return chip(glass)
-  }
 </script>
 
 <section class="palette" aria-label="Glass palette">
@@ -228,11 +223,15 @@
                 aria-pressed={onSelect ? glass.id === selectedId : undefined}
                 onclick={() => (onSelect ? onSelect(glass) : openEdit(glass))}
               >
-                <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
+                <span class="swatch" style={chip(glass)} aria-hidden="true"></span>
                 <span class="meta">
                   <span class="name">{glass.name}</span>
                   {#if glass.sku}<span class="sub">{glass.sku}</span>{/if}
-                  <span class="sub">{cap(glass.transparency)} · {cap(glass.texture)}</span>
+                  <span class="sub"
+                    >{cap(glass.transparency)} · {glass.photoSurface
+                      ? 'Photo relief'
+                      : cap(glass.texture)}</span
+                  >
                 </span>
               </button>
               {#if onSelect}

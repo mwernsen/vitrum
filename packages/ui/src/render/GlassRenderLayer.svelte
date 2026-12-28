@@ -82,6 +82,7 @@
               swatchKey: glass.id,
               swatchWidthMm: glass.swatchWidthMm,
               swatchHeader: glass.swatchHeader,
+              photoSurface: glass.photoSurface,
             }
           : {}),
         textureTransform: textureTransformFor(piece),

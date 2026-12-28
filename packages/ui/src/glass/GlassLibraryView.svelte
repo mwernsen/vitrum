@@ -80,11 +80,6 @@
     confirmDelete = null
   }
 
-  function swatchStyle(glass: Glass): string {
-    if (glass.swatch) return `background-image: url(${glass.swatch}); background-size: cover;`
-    return chip(glass)
-  }
-
   function cap(s: string): string {
     return s.charAt(0).toUpperCase() + s.slice(1)
   }
@@ -164,13 +159,13 @@
             aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
             onclick={() => openEdit(glass)}
           >
-            <span class="swatch" style={swatchStyle(glass)} aria-hidden="true"></span>
+            <span class="swatch" style={chip(glass)} aria-hidden="true"></span>
             <span class="body">
               <span class="name">{glass.name}</span>
               {#if commercial}<span class="commercial">{commercial}</span>{/if}
               <span class="tags">
                 <Tag>{cap(glass.transparency)}</Tag>
-                <Tag>{cap(glass.texture)}</Tag>
+                <Tag>{glass.photoSurface ? 'Photo relief' : cap(glass.texture)}</Tag>
                 <Tag>{glass.thicknessMm} mm</Tag>
               </span>
               {#if glass.pricePerM2 !== undefined}

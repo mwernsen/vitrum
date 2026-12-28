@@ -4,6 +4,8 @@ export function sheetPhotos(gl: WebGL2RenderingContext, program: WebGLProgram) {
   const swatches = new Map<string, { texture: WebGLTexture; source: TexImageSource }>()
   const width = gl.getUniformLocation(program, 'uPhotoWidth')
   const header = gl.getUniformLocation(program, 'uPhotoHeader')
+  const surface = gl.getUniformLocation(program, 'uSurface')
+  const seeds = gl.getUniformLocation(program, 'uSeeds')
   const sampler = gl.getUniformLocation(program, 'uPhoto')
   function swatchTexture(key: string, source: TexImageSource): WebGLTexture | null {
     const cached = swatches.get(key)
@@ -30,6 +32,15 @@ export function sheetPhotos(gl: WebGL2RenderingContext, program: WebGLProgram) {
       const texture = key && source ? swatchTexture(key, source) : null
       gl.bindTexture(gl.TEXTURE_2D, texture)
       gl.uniform1i(sampler, 0)
+      const s = texture && piece?.photoSurface
+      gl.uniform4f(
+        surface,
+        s ? s.depth : -1,
+        s ? (s.angle * Math.PI) / 180 : 0,
+        s ? s.distortion : 1,
+        s ? s.transmission : 1,
+      )
+      gl.uniform2f(seeds, s ? s.bubbles : 0, s ? s.size : 1)
       const top = piece?.swatchHeader ?? 0
       gl.uniform1f(header, top > 0 && top < 1 ? top : 0)
       const mm = piece?.swatchWidthMm

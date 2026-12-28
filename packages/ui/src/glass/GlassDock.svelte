@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { chip } from './catalogs'
   import {
     cloneGlass,
     newGlassId,
@@ -84,6 +85,9 @@
       a.finish === b.finish &&
       a.thicknessMm === b.thicknessMm &&
       a.swatch === b.swatch &&
+      a.swatchWidthMm === b.swatchWidthMm &&
+      a.swatchHeader === b.swatchHeader &&
+      JSON.stringify(a.photoSurface) === JSON.stringify(b.photoSurface) &&
       a.color === b.color &&
       a.transparency === b.transparency &&
       a.texture === b.texture
@@ -140,13 +144,7 @@
   </div>
   {#if selectedGlass}
     <div class="selected" aria-label="Selected glass">
-      <span
-        class="swatch"
-        style={selectedGlass.swatch
-          ? `background: url(${selectedGlass.swatch}) center/cover`
-          : `background-color: ${selectedGlass.color};`}
-        aria-hidden="true"
-      ></span>
+      <span class="swatch" style={chip(selectedGlass)} aria-hidden="true"></span>
       <span class="label">
         <span class="tag">{paint.mode === 'paint' ? 'Painting with' : 'Selected glass'}</span>
         <span class="name">{selectedGlass.name}</span>
