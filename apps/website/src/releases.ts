@@ -14,7 +14,7 @@ import { RELEASES_URL } from './links'
 const LATEST_API = 'https://api.github.com/repos/mwernsen/vitrum/releases/latest'
 
 /** A platform we ship a distinct installer for. */
-export type PlatformId = 'mac-arm64' | 'mac-x64' | 'windows' | 'linux'
+export type PlatformId = 'mac-universal' | 'mac-arm64' | 'mac-x64' | 'windows' | 'linux'
 
 export interface ReleaseAsset {
   readonly name: string
@@ -30,6 +30,7 @@ export interface LatestRelease {
 
 /** Human label for a platform, used on the button itself. */
 export const PLATFORM_LABELS: Record<PlatformId, string> = {
+  'mac-universal': 'macOS',
   'mac-arm64': 'macOS (Apple silicon)',
   'mac-x64': 'macOS (Intel)',
   windows: 'Windows',
@@ -41,12 +42,12 @@ export const PLATFORM_LABELS: Record<PlatformId, string> = {
  * produces (`Vitrum-0.1.1-arm64.dmg`, `Vitrum-Setup-0.1.1.exe`, …). Matching on
  * shape rather than an exact name keeps this working as the version changes.
  *
- * The Intel dmg is the one *without* an arch in its name, so it must be tested
- * after the arm64 pattern has had its chance.
+ * Older releases used an unsuffixed Intel DMG and an arm64 DMG.
  */
 const INSTALLER_PATTERNS: Record<PlatformId, RegExp> = {
+  'mac-universal': /-universal\.dmg$/,
   'mac-arm64': /-arm64\.dmg$/,
-  'mac-x64': /^(?:(?!arm64).)*\.dmg$/,
+  'mac-x64': /^(?:(?!arm64|universal).)*\.dmg$/,
   windows: /\.exe$/,
   linux: /\.AppImage$/,
 }
@@ -86,6 +87,10 @@ export function pickInstaller(
   assets: readonly ReleaseAsset[],
   platform: PlatformId,
 ): ReleaseAsset | null {
+  if (platform === 'mac-arm64' || platform === 'mac-x64') {
+    const universal = pickInstaller(assets, 'mac-universal')
+    if (universal) return universal
+  }
   return assets.find((asset) => INSTALLER_PATTERNS[platform].test(asset.name)) ?? null
 }
 

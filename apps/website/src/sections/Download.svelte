@@ -16,14 +16,15 @@
     return (assets && pickInstaller(assets, platform)?.url) || RELEASES_LATEST_URL
   }
 
+  const universal = $derived(release && pickInstaller(release.assets, 'mac-universal'))
   const debHref = $derived((release && pickDeb(release.assets)?.url) || RELEASES_LATEST_URL)
 
   const cards = $derived([
     {
       name: 'macOS',
-      detail: 'Apple silicon · .dmg',
-      href: link('mac-arm64'),
-      alt: { label: 'Intel Mac', href: link('mac-x64') },
+      detail: universal || !release ? 'Apple silicon and Intel · .dmg' : 'Apple silicon · .dmg',
+      href: universal?.url ?? link('mac-arm64'),
+      alt: universal || !release ? null : { label: 'Intel Mac', href: link('mac-x64') },
       note: 'First launch: right-click the app and choose Open. Vitrum is not yet signed with an Apple Developer ID, so macOS asks once.',
     },
     {

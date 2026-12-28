@@ -54,20 +54,20 @@ jobs:
           if ($result.ExitCode -ne 0) { throw "Setup failed with code $($result.ExitCode)" }
           node smoke.mjs "$dest\Vitrum.exe"
 
-      - name: Verify Mac disk images and open a panel
+      - name: Verify Universal Mac installer and open a panel
         if: runner.os == 'macOS'
         working-directory: apps/desktop
         run: |
-          for image in dist/*.dmg; do
-            hdiutil attach "$image" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/volume"
-            ditto "$RUNNER_TEMP/volume/Vitrum.app" "$RUNNER_TEMP/$(basename "$image")-copy/Vitrum.app"
-            hdiutil detach "$RUNNER_TEMP/volume"
-            bundle="$RUNNER_TEMP/$(basename "$image")-copy/Vitrum.app"
-            codesign --verify --deep --strict "$bundle"
-            if [[ "$image" == *arm64* ]]; then
-              node smoke.mjs "$bundle/Contents/MacOS/Vitrum"
-            fi
-          done
+          images=(dist/*.dmg)
+          [[ ${#images[@]} == 1 && "${images[0]}" == *-universal.dmg ]]
+          hdiutil attach "${images[0]}" -readonly -nobrowse -mountpoint "$RUNNER_TEMP/volume"
+          bundle="$RUNNER_TEMP/Vitrum.app"
+          ditto "$RUNNER_TEMP/volume/Vitrum.app" "$bundle"
+          hdiutil detach "$RUNNER_TEMP/volume"
+          codesign --verify --deep --strict "$bundle"
+          archs=$(lipo -archs "$bundle/Contents/MacOS/Vitrum")
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+          node smoke.mjs "$bundle/Contents/MacOS/Vitrum"
 
       - name: Install Debian package and open both Linux builds
         if: runner.os == 'Linux'

@@ -1,7 +1,13 @@
 // One shared lookup of the latest release, so the hero button and the platform
 // cards agree and the API is hit once per visit rather than once per component.
 
-import { detectPlatform, fetchLatestRelease, type LatestRelease, type PlatformId } from './releases'
+import {
+  detectPlatform,
+  fetchLatestRelease,
+  pickInstaller,
+  type LatestRelease,
+  type PlatformId,
+} from './releases'
 
 interface UserAgentData {
   getHighEntropyValues(hints: string[]): Promise<{ architecture?: string }>
@@ -32,8 +38,13 @@ export function initRelease(): void {
   if (started) return
   started = true
   void (async () => {
-    platform = detectPlatform(navigator.userAgent, await architecture())
     release = await fetchLatestRelease()
+    platform = detectPlatform(navigator.userAgent)
+    if (platform === 'mac-arm64' && release) {
+      platform = pickInstaller(release.assets, 'mac-universal')
+        ? 'mac-universal'
+        : detectPlatform(navigator.userAgent, await architecture())
+    }
     settled = true
   })()
 }

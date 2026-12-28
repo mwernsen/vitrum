@@ -15,6 +15,7 @@ try {
   const page = await installed.firstWindow({ timeout: 20000 })
   const info = await installed.evaluate(({ app, Menu }) => ({
     packaged: app.isPackaged,
+    arch: process.arch,
     version: app.getVersion(),
     resources: process.resourcesPath,
     updates: Menu.getApplicationMenu()?.items.some((item) =>
@@ -22,6 +23,7 @@ try {
     ),
   }))
   assert.ok(info.packaged && info.updates)
+  if (process.platform === 'darwin') assert.equal(info.arch, process.arch)
   assert.equal(
     info.version,
     JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version,

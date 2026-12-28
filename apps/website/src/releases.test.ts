@@ -62,6 +62,15 @@ describe('detectPlatform', () => {
 })
 
 describe('pickInstaller', () => {
+  it('prefers a Universal DMG for either Mac even alongside older builds', () => {
+    const dmg = { name: 'Vitrum-0.8.0-universal.dmg', url: 'https://example.test/universal.dmg' }
+    const assets = [...ASSETS, dmg]
+    expect(pickInstaller(ASSETS, 'mac-universal')).toBeNull()
+    for (const platform of ['mac-arm64', 'mac-x64', 'mac-universal'] as const) {
+      expect(pickInstaller(assets, platform)).toEqual(dmg)
+    }
+  })
+
   it('picks the arch-specific dmg for Apple silicon', () => {
     expect(pickInstaller(ASSETS, 'mac-arm64')?.name).toBe('Vitrum-0.1.1-arm64.dmg')
   })

@@ -37,9 +37,9 @@ mac:
   identity: '-'
   target:
     - target: dmg
-      arch: [arm64, x64]
+      arch: [universal]
     - target: zip
-      arch: [arm64, x64]
+      arch: [universal]
 
 win:
   target:
