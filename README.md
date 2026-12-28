@@ -3,18 +3,35 @@
   &nbsp;Vitrum
 </h1>
 
-Vitrum is a desktop studio for designing stained glass — the cartoon, the pieces,
-the lead lines, the cut list — without wrestling a CAD tool that was never built for
-glass. It runs on your own machine, keeps your hands on the work, and gets out of
-the way.
+Vitrum is a free desktop studio for designing stained glass. Draw or trace a panel,
+preview glass in sunlight, check difficult cuts and print a full-size pattern.
+Your designs stay on your computer.
 
-Think of it as the graph paper, the light table, and the fussy friend who reminds
-you that _no, that reverse curve will never cut clean_ — rolled into one. You draw
-the design; Vitrum keeps track of every piece, every colour, and every awkward angle
-so that when you finally reach for the glass cutter, the surprises are the good kind.
+[Download Vitrum](https://mwernsen.github.io/vitrum/#download) ·
+[Explore the editor](https://mwernsen.github.io/vitrum/#workflow) ·
+[Download the practice file](https://mwernsen.github.io/vitrum/last-light.vitrum)
 
-It's early days, and the workshop is very much still being built. If you make glass,
-write code, or both, you're in the right place.
+<p align="center">
+  <img src="apps/website/src/assets/sunset.webp" width="48%" alt="Sunset, with amber rays over turquoise waves" />
+  <img src="apps/website/src/assets/moonrise.webp" width="48%" alt="Moonrise, with a pale moon above violet waves" />
+</p>
+
+_Vitrum rendered both versions of **Last light** from the same 66 pieces.
+Only the glass changes between Sunset and Moonrise._
+
+## A look inside
+
+![Last light in Vitrum’s design view, with drawing tools, a millimetre grid and the glass list](apps/website/src/assets/editor-design.webp)
+
+Open the practice file and try changing a piece in **Glass preview**. Switch to
+**Sunlight** to see how the panel looks at different times of day, then use
+**Pattern** to number the pieces for cutting.
+
+[Glass preview](apps/website/src/assets/editor-glass.webp) ·
+[Sunlight](apps/website/src/assets/editor-sunlight.webp) ·
+[Numbered pattern](apps/website/src/assets/editor-pattern.webp)
+
+## Installing Vitrum
 
 > [!IMPORTANT]
 > **Vitrum is in beta.** The core drawing, checking and output tools work, but features
@@ -37,15 +54,6 @@ while running. Use **Help → Check for Updates** to check manually. Windows and
 AppImage users can approve the download and choose when to restart. On macOS and
 Debian package installs, the prompt opens the release page for manual installation.
 Older builds without this menu need a manual upgrade first.
-
-## A look inside
-
-![Vitrum's design view: a stained-glass panel mid-cut, with a layers list, lead-came technique settings, and a live readiness strip up top](docs/screenshots/home.png)
-
-_The design view — layers and technique on the left, glass and lead on the canvas,
-and a readiness strip that tracks geometry, glass, checks, and numbering as you work._
-
----
 
 ## For makers
 
