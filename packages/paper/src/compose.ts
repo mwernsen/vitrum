@@ -34,7 +34,7 @@ const CUT_MM = 0.3
  * reading order (row-major, `A1, B1, … A2 …`).
  */
 export function buildPrintDocument(scene: PrintScene, options: PrintOptions): PdfDoc {
-  if (options.content === 'cut') {
+  if (options.content === 'cut' || options.content === 'assembly') {
     const expected = scene.pieces.reduce((n, piece) => n + 1 + piece.holeRings.length, 0)
     if (scene.cutLines.length !== expected || scene.cutLines.some((r) => r.length < 3))
       throw new Error('Incomplete cut contours. Check the affected pieces before printing.')
@@ -115,14 +115,27 @@ function drawSceneContent(
     }
   }
 
-  if (options.content === 'cut') {
+  if (options.content === 'cut' || options.content === 'assembly') {
     for (const ring of scene.cutLines) {
       // Cut rings are closed; clip as a closed polyline so both open ends re-enter cleanly.
       for (const run of clipPolyline([...ring, ring[0]!], wr)) {
         g.polyline(run.map(toPage), { color: INK, widthMm: CUT_MM })
       }
     }
-  } else {
+  }
+  if (options.content === 'assembly') {
+    const frame = scene.assemblyFrame
+    if (!frame) throw new Error('Missing finished panel dimensions.')
+    const { min, max } = frame
+    const outline = [min, vec2(max.x, min.y), max, vec2(min.x, max.y), min]
+    for (const run of clipPolyline(outline, wr))
+      g.polyline(run.map(toPage), { color: INK, widthMm: BORDER_MM })
+    for (const seg of scene.network) {
+      if (seg.role === 'construction') continue
+      for (const run of clipPolyline(seg.points, wr))
+        g.polyline(run.map(toPage), { color: '#555555', widthMm: 0.2, dashMm: [2, 1] })
+    }
+  } else if (options.content !== 'cut') {
     for (const seg of scene.network) {
       if (seg.role === 'construction') continue
       const stroke: Stroke = {
@@ -320,7 +333,19 @@ function buildOverviewPage(scene: PrintScene, options: PrintOptions, tiling: Til
 
   // A scaled thumbnail of the panel with the tile grid overlaid.
   const legendRows = options.include.glassCodes ? scene.legend : []
-  const boxTop = m + 16
+  const assembly = options.content === 'assembly'
+  if (assembly) {
+    page.text(
+      vec2(m, m + 14),
+      'Bold line centre = inside of wooden stops   ·   Thin solid = glass edge   ·   Dashed = came centre',
+      {
+        sizePt: 8,
+        color: INK,
+        align: 'left',
+      },
+    )
+  }
+  const boxTop = m + (assembly ? 21 : 16)
   const legendHeight = legendRows.length > 0 ? Math.min(60, 6 + legendRows.length * 5) : 0
   const boxBottom = tiling.pageHeightMm - m - legendHeight - 8
   const box: RectMm = {

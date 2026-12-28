@@ -117,6 +117,7 @@
     { value: 'landscape', label: 'Landscape' },
   ]
   const CONTENT_OPTIONS = [
+    { value: 'assembly', label: 'Assembly (frame, glass and came)' },
     { value: 'cartoon', label: 'Cartoon (line work + numbers)' },
     { value: 'cut', label: 'Cut contours' },
     { value: 'render', label: 'Coloured render' },
@@ -175,7 +176,7 @@
       controller.bomFormat = 'pdf'
     } else {
       controller.docType = 'tiled'
-      print.content = task === 'cut' ? 'cut' : 'cartoon'
+      print.content = task === 'cut' ? 'cut' : 'assembly'
       print.includeNumbers = true
       print.includeCalibrationRuler = true
     }
@@ -355,6 +356,13 @@
           onchange={(v) => (print.content = v as PrintContent)}
         />
       </div>
+
+      {#if print.content === 'assembly'}
+        <p class="note">
+          Align the inside faces of the wooden stops with the centre of the bold frame line. Thin
+          solid lines show glass edges. Dashed lines mark came centres.
+        </p>
+      {/if}
 
       <fieldset class="includes">
         <legend>Include</legend>

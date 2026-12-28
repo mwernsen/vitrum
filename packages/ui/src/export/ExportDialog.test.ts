@@ -137,7 +137,7 @@ it('sets print content from the task and offers calibration independently', asyn
   expect(onCalibration).toHaveBeenCalledOnce()
   expect(p.onExport).not.toHaveBeenCalled()
   await fireEvent.click(screen.getByText('Assemble at 1:1'))
-  expect(p.print.content).toBe('cartoon')
+  expect(p.print.content).toBe('assembly')
   await fireEvent.click(screen.getByText('Show a client'))
   expect(p.controller.pdfScaleMode).toBe('fit')
   await fireEvent.click(screen.getByText('Buy glass'))

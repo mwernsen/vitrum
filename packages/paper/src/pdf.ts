@@ -181,6 +181,9 @@ function renderPolyline(
   const color = hex(stroke.color)
   const thickness = mmToPt(stroke.widthMm)
   const dashArray = stroke.dashMm?.map(mmToPt)
+  // The backend emits one line per chord. Carry the dash along flattened curves.
+  const period = dashArray?.reduce((sum, length) => sum + length, 0)
+  let dashPhase = 0
   const seq = close ? [...points, points[0]!] : points
   for (let i = 0; i < seq.length - 1; i++) {
     const a = seq[i]!
@@ -190,8 +193,9 @@ function renderPolyline(
       end: { x: mmToPt(b.x), y: ctx.y(b.y) },
       thickness,
       color,
-      ...(dashArray ? { dashArray } : {}),
+      ...(dashArray ? { dashArray, dashPhase } : {}),
     })
+    if (period) dashPhase = (dashPhase + mmToPt(Math.hypot(b.x - a.x, b.y - a.y))) % period
   }
 }
 

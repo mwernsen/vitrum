@@ -13,7 +13,15 @@
     type Piece,
     type QuotePieceMetric,
   } from '@vitrum/core'
-  import { bboxOf, bboxUnion, pointInPolygon, polygon, vec2, type BBox } from '@vitrum/geometry'
+  import {
+    bboxExpand,
+    bboxOf,
+    bboxUnion,
+    pointInPolygon,
+    polygon,
+    vec2,
+    type BBox,
+  } from '@vitrum/geometry'
   import {
     addSegments,
     createEmptyProject,
@@ -422,9 +430,16 @@
 
   // The tile grid previewed on the canvas while the export dialog's 1:1 tiled type is active
   // (world-space rectangles) — preserved from the F-041 PrintDialog preview.
+  const assemblyFrame = $derived(panelFrame ?? (bounds && bboxExpand(bounds, panelInset)))
+  // Leave room for both halves of the frame stroke at the printable boundary.
+  const printBounds = $derived(
+    print.content === 'assembly' && bounds && assemblyFrame
+      ? bboxExpand(bboxUnion(bounds, assemblyFrame), 0.5)
+      : bounds,
+  )
   const printTiles = $derived.by<PrintTileOverlay[]>(() => {
     if (!(exporter.open && exporter.docType === 'tiled')) return []
-    const tiling = print.tilingFor(bounds)
+    const tiling = print.tilingFor(printBounds)
     if (!tiling) return []
     return tiling.tiles.map((tile) => ({
       min: vec2(tile.worldRect.x, tile.worldRect.y),
@@ -554,7 +569,14 @@
     switch (exporter.docType) {
       case 'tiled':
         if (exportPdf)
-          path = await print.export(buildTiledScene(controller, bounds), panel.name, exportPdf)
+          path = await print.export(
+            {
+              ...buildTiledScene(controller, printBounds ?? bounds),
+              assemblyFrame: assemblyFrame ?? undefined,
+            },
+            panel.name,
+            exportPdf,
+          )
         break
       case 'bom':
         if (bomReport && exporter.bomFormat === 'pdf' && exportPdf)
@@ -665,7 +687,8 @@
   const blockedCuts = $derived(
     invalidCuts.length > 0 &&
       (exporter.docType === 'bom' ||
-        (exporter.docType === 'tiled' && print.content === 'cut') ||
+        (exporter.docType === 'tiled' &&
+          (print.content === 'cut' || print.content === 'assembly')) ||
         (exporter.docType === 'design-files' &&
           (exporter.designFileFormat === 'dxf' || exporter.svgFlavor === 'cut'))),
   )
@@ -1320,8 +1343,8 @@
     {cutSummary}
     onOpenCutList={() => openDrawer('cut')}
     onPrintTemplate={exportAvailable && exportPdf ? openTemplate : undefined}
-    templateSummary={print.tilingFor(bounds)
-      ? `${print.tilingFor(bounds)!.tiles.length} tiles`
+    templateSummary={print.tilingFor(printBounds)
+      ? `${print.tilingFor(printBounds)!.tiles.length} tiles`
       : 'nothing to tile yet'}
   />
 {/snippet}
@@ -1591,7 +1614,7 @@
   {print}
   {bom}
   {quote}
-  {bounds}
+  bounds={printBounds}
   pieceCount={pieces.length}
   {hasBom}
   {hasQuote}

@@ -69,6 +69,29 @@ function textStrings(page: PageContent): string[] {
 }
 
 describe('buildPrintDocument', () => {
+  it('prints the jig, glass and came separately at actual size', () => {
+    const opts = options({
+      content: 'assembly',
+      include: { ...DEFAULT_INCLUDE, alignmentMarks: false, numbers: false },
+    })
+    const frame = { min: vec2(2, 2), max: vec2(498, 198) }
+    const ring = [vec2(5, 5), vec2(150, 5), vec2(150, 99), vec2(5, 99)]
+    const input = scene({ assemblyFrame: frame, cutLines: [ring] })
+    const doc = buildPrintDocument(input, opts)
+    const group = doc.pages[1]!.ops.find((op) => op.kind === 'group')!
+    const lines = group.ops.filter((op) => op.kind === 'polyline')
+    expect(lines.map((l) => l.stroke.widthMm)).toEqual([0.3, 0.9, 0.9, 0.2])
+    expect(lines.find((l) => l.stroke.widthMm === 0.9)!.points).toContainEqual(vec2(12, 12))
+    expect(lines.find((l) => l.stroke.widthMm === 0.3)!.points).toContainEqual(vec2(15, 109))
+    expect(lines.find((l) => l.stroke.dashMm)!).toMatchObject({
+      stroke: { widthMm: 0.2 },
+      points: [vec2(10, 110), vec2(200, 110)],
+    })
+    expect(() => buildPrintDocument({ ...input, cutLines: [] }, opts)).toThrow(
+      'Incomplete cut contours',
+    )
+  })
+
   it('emits an overview page plus one page per tile, all at the sheet size', () => {
     const t = computeTiling({
       contentBounds: BOUNDS,

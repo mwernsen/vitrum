@@ -14,6 +14,8 @@ import type { Orientation, PaperSize } from './units'
 export interface PrintScene {
   /** Bounds (mm) of everything to print — usually the panel rectangle unioned with the geometry. */
   readonly contentBounds: BBox
+  /** Finished rectangle for the assembly jig, independent of tile bounds. */
+  readonly assemblyFrame?: BBox
   /** The lead-line network as flattened polylines (arcs/béziers already sampled). */
   readonly network: readonly NetworkLine[]
   /** Technique-derived cut contours as flattened rings (for the "cut contours" content mode). */
@@ -56,7 +58,7 @@ export interface LegendRow {
 }
 
 /** Which derived view is printed. */
-export type PrintContent = 'cartoon' | 'cut' | 'render'
+export type PrintContent = 'assembly' | 'cartoon' | 'cut' | 'render'
 
 /** What optional elements to include on the print (each independently toggleable in the dialog). */
 export interface PrintInclude {
