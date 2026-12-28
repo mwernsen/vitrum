@@ -1,14 +1,15 @@
 // Exercise the published application's updater against the real public feed.
 // Only run on disposable CI runners. The AppImage test replaces the executable.
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron } from '@playwright/test'
+import { _electron as electron, expect } from '@playwright/test'
 
 const [binary, previous, mode] = process.argv.slice(2)
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 const profile = mkdtempSync(join(tmpdir(), 'vitrum-upgrade-'))
+const original = statSync(binary)
 const installed = await electron.launch({
   executablePath: binary,
   args: ['--user-data-dir=' + profile],
@@ -61,7 +62,20 @@ try {
     result,
     mode === 'manual' ? 'https://github.com/mwernsen/vitrum/releases/latest' : 'ready',
   )
-  if (mode === 'appimage') await installed.waitForEvent('close', { timeout: 30000 })
+  if (mode === 'appimage') {
+    // The extract-and-run wrapper may outlive the original Electron process.
+    // Wait for replacement on disk. The following smoke test opens that file
+    // and checks the new version and editor.
+    await expect
+      .poll(
+        () => {
+          const current = statSync(binary, { throwIfNoEntry: false })
+          return !!current && (current.ino !== original.ino || current.size !== original.size)
+        },
+        { timeout: 30000 },
+      )
+      .toBe(true)
+  }
 } finally {
   await installed.evaluate(({ app }) => app.exit(0)).catch(() => {})
 }
