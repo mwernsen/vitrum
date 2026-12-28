@@ -98,7 +98,7 @@
     color: var(--ink-950);
   }
   button[aria-pressed='true'] {
-    background: white;
+    background: var(--paper-0);
     color: var(--ink-950);
     box-shadow: var(--shadow-card);
   }
@@ -126,7 +126,7 @@
     width: 100%;
     height: auto;
     border-radius: 12px;
-    box-shadow: 0 16px 48px -16px #28241938;
+    box-shadow: var(--shadow-pop);
     border: 1px solid var(--border-subtle);
   }
   @media (max-width: 580px) {

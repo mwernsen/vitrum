@@ -149,10 +149,10 @@
 
   figure {
     margin: 0;
-    background: #262626;
+    background: var(--ink-800);
     border-radius: 20px;
     overflow: hidden;
-    box-shadow: 0 20px 46px -22px #15110c55;
+    box-shadow: var(--shadow-pop);
   }
   img {
     display: block;
@@ -169,13 +169,13 @@
     padding: 12px 20px 18px;
     font: var(--text-small);
     color: var(--paper-200);
-    background: #262626;
+    background: var(--ink-800);
   }
   [role='group'] {
     display: flex;
     gap: 3px;
     padding: 3px;
-    background: #111;
+    background: var(--ink-900);
     border-radius: 30px;
   }
   button {
@@ -191,10 +191,10 @@
     font: 600 13px var(--font-sans);
   }
   button:hover {
-    color: white;
+    color: var(--paper-0);
   }
   button[aria-pressed='true'] {
-    background: white;
+    background: var(--paper-0);
     color: var(--ink-950);
   }
   .swatches {
