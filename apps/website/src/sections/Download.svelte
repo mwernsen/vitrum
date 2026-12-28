@@ -25,14 +25,14 @@
       detail: universal || !release ? 'Apple silicon and Intel · .dmg' : 'Apple silicon · .dmg',
       href: universal?.url ?? link('mac-arm64'),
       alt: universal || !release ? null : { label: 'Intel Mac', href: link('mac-x64') },
-      note: 'First launch: right-click the app and choose Open. Vitrum is not yet signed with an Apple Developer ID, so macOS asks once.',
+      note: 'Open the DMG and drag Vitrum to Applications. This beta is ad-hoc signed. macOS may ask for approval in Privacy & Security.',
     },
     {
       name: 'Windows',
       detail: '64-bit installer · .exe',
       href: link('windows'),
       alt: null,
-      note: 'First launch: SmartScreen shows "more info" — the installer is not yet code-signed.',
+      note: 'Run the setup file. The beta installer is unsigned, so Windows SmartScreen may show a warning.',
     },
     {
       name: 'Linux',
@@ -49,8 +49,8 @@
     <p class="eyebrow">Download</p>
     <h2>Get Vitrum</h2>
     <p class="sub">
-      Vitrum is free — a hobby should be free and fun. Installers are published on GitHub with every
-      release, together with checksums and release notes.
+      Free for macOS, Windows and Linux. {#if release}Version {release.version} ·
+      {/if} <a href={RELEASES_LATEST_URL}>Release notes and checksums</a>
     </p>
     <div class="beta">
       <Badge tone="neutral">Beta</Badge>
@@ -177,6 +177,7 @@
     font: var(--text-body);
   }
 
+  .sub a,
   .all-releases a {
     color: var(--paper-300);
   }

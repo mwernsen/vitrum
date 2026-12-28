@@ -38,3 +38,17 @@ a:hover {
   box-shadow: var(--focus-ring);
   border-radius: var(--radius-xs);
 }
+
+section[id] {
+  scroll-margin-top: 56px;
+}
+@media (max-width: 640px) {
+  .container {
+    padding-inline: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

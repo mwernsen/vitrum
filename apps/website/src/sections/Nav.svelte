@@ -11,8 +11,8 @@
       <span class="wordmark">Vitrum</span>
     </a>
     <div class="links">
+      <a href="#workflow">Editor</a>
       <a href="#features">Features</a>
-      <a href="#workflow">Workflow</a>
       <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
     </div>
     <Cta href="#download" variant="primary" size="sm">Download</Cta>

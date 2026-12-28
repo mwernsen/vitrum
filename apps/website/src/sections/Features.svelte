@@ -1,35 +1,35 @@
 <script lang="ts">
   const features = [
     {
-      title: 'One source of truth',
-      body: 'Draw lead lines once. Pieces, cut contours and pattern sheets are derived automatically and regenerate with every edit — nothing to keep in sync by hand.',
+      title: 'Draw to scale',
+      body: 'Start with a photo or a blank panel. Snap lines, arcs and curves into place using millimetres or inches.',
     },
     {
-      title: 'Design rule checks',
-      body: 'Impossible cuts, fragile necks and structural weaknesses are flagged while you draw, with severity, location and an explanation — the way an EDA tool checks a board.',
+      title: 'Catch difficult cuts',
+      body: 'Find tight curves, fragile points and gaps. Select a warning to see exactly where to adjust the pattern.',
     },
     {
-      title: 'CAD discipline',
-      body: 'Real-world units, precise snapping, node editing and unlimited undo. Millimetres first, inches supported.',
+      title: 'Choose your glass',
+      body: 'Browse the glass catalogue or add your own sheets. See textures and colours side by side before you buy.',
     },
     {
-      title: 'Production outputs',
-      body: 'Full-scale tiled cartoons, numbered pattern pieces, cutting lists and a bill of materials — one click away, always in sync with the design.',
+      title: 'Plan each sheet',
+      body: 'Arrange pieces on sheets of glass, check how much you need and estimate material costs.',
     },
     {
-      title: 'Glass catalog',
-      body: 'Assign real glass to pieces and see the panel rendered with it. The cutting list groups pieces per sheet, with usage and cost.',
+      title: 'Print at full size',
+      body: 'Take a numbered cutting pattern, a full-size assembly drawing and a cutting list to the bench.',
     },
     {
-      title: 'Local-first',
-      body: 'Designs are files on your disk. The app works fully offline — no account, no cloud, no lock-in.',
+      title: 'Work offline',
+      body: 'Save editable files on your own computer. Open them in the workshop without an account or an internet connection.',
     },
   ]
 </script>
 
 <section id="features" class="container">
   <p class="eyebrow">Why Vitrum</p>
-  <h2>Correct by construction, checked by rules</h2>
+  <h2>From sketch to workbench</h2>
   <div class="grid">
     {#each features as feature (feature.title)}
       <article>
@@ -68,11 +68,8 @@
   }
 
   article {
-    background: var(--surface-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: var(--space-8);
-    box-shadow: var(--shadow-card);
+    border-top: 2px solid var(--border-subtle);
+    padding-block: 20px;
   }
 
   h3 {

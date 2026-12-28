@@ -11,8 +11,8 @@
   <Nav />
   <main>
     <Hero />
-    <Features />
     <Workflow />
+    <Features />
     <Download />
   </main>
   <Footer />
