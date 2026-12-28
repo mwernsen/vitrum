@@ -69,6 +69,7 @@ export const glassArb: fc.Arbitrary<Glass> = fc
       'streaky',
       'ripple',
       'granite',
+      'reeded',
     ) as fc.Arbitrary<TextureTag>,
     thicknessMm: finite().map((n) => Math.abs(n) + 0.1),
     manufacturer: fc.option(fc.string(), { nil: undefined }),

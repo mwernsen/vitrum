@@ -79,7 +79,7 @@ interface CachedTexture {
 export function createReferenceRenderer(canvas: HTMLCanvasElement): ReferenceRenderer | null {
   const context =
     (canvas.getContext('webgl', {
-      premultipliedAlpha: false,
+      premultipliedAlpha: true,
       alpha: true,
     }) as WebGLRenderingContext | null) ??
     (canvas.getContext('experimental-webgl') as WebGLRenderingContext | null)
@@ -133,7 +133,13 @@ export function createReferenceRenderer(canvas: HTMLCanvasElement): ReferenceRen
       glc.clear(glc.COLOR_BUFFER_BIT)
       glc.disable(glc.DEPTH_TEST)
       glc.enable(glc.BLEND)
-      glc.blendFunc(glc.SRC_ALPHA, glc.ONE_MINUS_SRC_ALPHA)
+      // Store premultiplied RGB and source-over alpha for composition over glass.
+      glc.blendFuncSeparate(
+        glc.SRC_ALPHA,
+        glc.ONE_MINUS_SRC_ALPHA,
+        glc.ONE,
+        glc.ONE_MINUS_SRC_ALPHA,
+      )
 
       glc.useProgram(program)
       glc.uniform2f(uResolution, sizeCss.width, sizeCss.height)

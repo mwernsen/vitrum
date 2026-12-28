@@ -13,7 +13,7 @@ import {
   type TransparencyClass,
 } from './shading'
 
-const TAGS: TextureTag[] = ['smooth', 'hammered', 'seedy', 'streaky', 'ripple', 'granite']
+const TAGS: TextureTag[] = ['smooth', 'hammered', 'seedy', 'streaky', 'ripple', 'granite', 'reeded']
 const CLASSES: TransparencyClass[] = ['transparent', 'translucent', 'opalescent', 'opaque']
 
 /** Sample a field over a spread of world-mm points, so assertions are not one lucky coordinate. */
@@ -222,4 +222,11 @@ describe('hueDriftMultiplier', () => {
     }
     expect(spread(0.5)).toBeGreaterThan(spread(0.1))
   })
+})
+
+it('runs continuous reeds along local X with a 6.35 mm pitch', () => {
+  expect(heightField('reeded', 0, 0)).toBe(0)
+  expect(heightField('reeded', 0, 3.175)).toBeCloseTo(1)
+  expect(heightField('reeded', 55, -3.175)).toBeCloseTo(1)
+  expect(heightField('reeded', 55, 6.35)).toBeCloseTo(0)
 })

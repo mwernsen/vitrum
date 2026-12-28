@@ -43,6 +43,7 @@
   }
 
   interface Props {
+    origin?: { x: number; y: number } | null
     unit: LengthUnit
     /** The active view — the inspector shows the context that view needs. */
     viewMode?: ViewMode
@@ -87,6 +88,7 @@
   }
 
   let {
+    origin,
     unit,
     viewMode = 'design',
     edit,
@@ -199,6 +201,18 @@
     return Number.isFinite(n) ? toMillimetres(n, unit) : null
   }
 
+  function setPosition(axis: 'x' | 'y', input: HTMLInputElement) {
+    if (!refLayer || !reference) return
+    const current = refLayer.dstQuad[0][axis] - (origin?.[axis] ?? 0)
+    const value = toMm(input.value)
+    if (value === null || !input.value.trim()) {
+      input.value = show(current)
+      return
+    }
+    const delta = value - current
+    reference.translate(refLayer.id, axis === 'x' ? delta : 0, axis === 'y' ? delta : 0)
+  }
+
   const ends = $derived(single ? geometryEndpoints(single.geometry) : null)
   const isLine = $derived(single?.geometry.kind === 'line')
   const lengthMm = $derived(single ? curveLength(single.geometry) : 0)
@@ -285,10 +299,43 @@
         </dl>
 
         <h3>Placement</h3>
-        <p class="hint">
-          Drag the centre handle to move the image, a corner handle to resize it. Corners keep the
-          aspect ratio; alt-drag a corner to move it on its own.
-        </p>
+        {#if refLayer.locked}
+          <p class="hint">Unlock the image to move or flip it.</p>
+        {:else if !refLayer.visible}
+          <p class="hint">Show the image in Tracing to adjust it.</p>
+        {:else if reference.mode === 'place'}
+          <p class="hint">
+            Drag the image to move it or a corner to resize. Option-drag a corner to adjust
+            perspective.
+          </p>
+          <div class="pair">
+            {#each ['x', 'y'] as axis (axis)}
+              <label class="position"
+                >{axis.toUpperCase()} ({unit})
+                <input
+                  type="number"
+                  step="any"
+                  value={show(
+                    refLayer.dstQuad[0][axis as 'x' | 'y'] - (origin?.[axis as 'x' | 'y'] ?? 0),
+                  )}
+                  onchange={(event) => setPosition(axis as 'x' | 'y', event.currentTarget)}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                  }}
+                />
+              </label>
+            {/each}
+          </div>
+          <p class="hint">Top-left corner from the ruler origin.</p>
+          <div class="toggles">
+            <Button size="sm" variant="secondary" onclick={() => reference.flip(refLayer.id, 'x')}
+              >Flip horizontal</Button
+            >
+            <Button size="sm" variant="secondary" onclick={() => reference.flip(refLayer.id, 'y')}
+              >Flip vertical</Button
+            >
+          </div>
+        {/if}
 
         <h3>Opacity</h3>
         <div class="opacity">
@@ -896,6 +943,23 @@
     gap: var(--space-3);
   }
 
+  .position {
+    display: grid;
+    min-width: 0;
+    gap: var(--space-1);
+    font: var(--text-small);
+  }
+  .position input {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--space-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--paper-0);
+    color: var(--text-strong);
+    font: inherit;
+  }
   .pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

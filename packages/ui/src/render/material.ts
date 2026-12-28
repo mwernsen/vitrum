@@ -17,7 +17,11 @@ uniform vec3 uAccentLit;
 // path length and the brightness, so they cannot disagree with each other.
 float heightAt(vec2 q, float freq) {
   vec2 fq = q * freq;
-  if (uTexKind == 1) {
+  if (uTexKind == 6) {
+    float t = 2.0 * fract(fq.y) - 1.0;
+    float rib = sqrt(max(0.0, 1.0 - t*t));
+    return mix(rib, .5, smoothstep(.22, .5, fwidth(fq.y)));
+  } else if (uTexKind == 1) {
     // hammered: ridged noise gives rounded hollows rather than hills
     return 1.0 - abs(2.0 * gnoise(fq) - 1.0);
   } else if (uTexKind == 2) {
@@ -58,7 +62,8 @@ vec3 surfaceNormal(vec2 q, float blend, inout vec3 col) {
   float d = gnoise(q * 0.035) - 0.5;
   col *= vec3(1.0 + d * uHueDrift, 1.0 + d * uHueDrift * 0.15, 1.0 - d * uHueDrift);
 
-  if (uPhotoWidth != 0.0) {
+  // Printed swatches show ribs at an unknown pitch. Avoid a second crossing pattern.
+  if (uPhotoWidth != 0.0 && !(uTexKind == 6 && uPhotoHeader > 0.0)) {
     vec2 pixels = vec2(textureSize(uPhoto,0));
     float w = uPhotoWidth > 0.0 ? uPhotoWidth : 240.0;
     vec2 physical = vec2(w,w*pixels.y/pixels.x);

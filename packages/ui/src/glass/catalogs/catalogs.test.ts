@@ -32,3 +32,13 @@ it('uses physical grain coordinates and independent finishes without manufacture
   }
   expect(finishLight('iridescent', 12, 6, 0)).not.toEqual(finishLight('iridescent', 12, 6, 0.3))
 })
+
+it('keeps Artique photo detail without adding Waterglass waves', () => {
+  const amber = oceanside.find((glass) => glass.sku === '110-8A-F')
+  expect(amber?.texture).toBe('smooth')
+  expect(amber?.swatch).toBeTruthy()
+  expect(oceanside.find((glass) => glass.sku === '110-8W-F')?.texture).toBe('ripple')
+})
+it('uses directional relief for Clear Quarter-Reed', () => {
+  expect(oceanside.find((g) => g.sku === '100QR-F')?.texture).toBe('reeded')
+})

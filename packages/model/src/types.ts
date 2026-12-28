@@ -79,7 +79,8 @@ export interface ProjectSettings {
 export type TransparencyClass = 'transparent' | 'translucent' | 'opalescent' | 'opaque'
 
 /** Surface texture of a glass. A catalog filter facet (F-022 FR-3). */
-export type TextureTag = 'smooth' | 'hammered' | 'seedy' | 'streaky' | 'ripple' | 'granite'
+export type TextureTag =
+  'smooth' | 'hammered' | 'seedy' | 'streaky' | 'ripple' | 'granite' | 'reeded'
 
 /** A commercial sheet dimension a glass is sold in (mm). Dimensions only — no per-size price in v1. */
 export interface SheetSize {

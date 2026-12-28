@@ -71,7 +71,7 @@
     if (!el) return
     // Read every input so the effect re-runs on any draft change.
     const { color, transparency, texture } = glass
-    const photo = swatchImage
+    const photo = texture === 'reeded' && glass.swatchHeader ? null : swatchImage
 
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1
     const px = Math.max(1, Math.round(size * dpr))

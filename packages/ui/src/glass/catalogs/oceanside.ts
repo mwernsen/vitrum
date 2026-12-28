@@ -21,15 +21,18 @@ export const oceanside = sheets.map<Glass>(([sku, name, color, accentColor]) => 
       : /wispy|streaky|mix|spirit/i.test(name)
         ? 'translucent'
         : 'transparent',
-  texture: /waterglass|artique|ripple/i.test(name)
-    ? 'ripple'
-    : /rough rolled|hammered/i.test(name)
-      ? 'hammered'
-      : /seedy/i.test(name)
-        ? 'seedy'
-        : /granite|ice|chord/i.test(name)
-          ? 'granite'
-          : 'smooth',
+  // Artique has subtle refraction. Keep its angular photo detail over smooth relief.
+  texture: /quarter-reed/i.test(name)
+    ? 'reeded'
+    : /waterglass|ripple/i.test(name)
+      ? 'ripple'
+      : /rough rolled|hammered/i.test(name)
+        ? 'hammered'
+        : /seedy/i.test(name)
+          ? 'seedy'
+          : /granite|ice|chord/i.test(name)
+            ? 'granite'
+            : 'smooth',
   finish: /iridescent/i.test(name)
     ? 'iridescent'
     : /aventurine/i.test(name)

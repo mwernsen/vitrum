@@ -54,6 +54,7 @@
   import type { ReinforcementController } from '../tools/reinforcement.svelte'
   import type { SelectionController } from '../tools/selection.svelte'
   import type { SnapController } from '../tools/snap.svelte'
+  import type { ReferenceController } from '../reference/controller.svelte'
   import type { RenderLayer, ResolveSource } from '../reference/gl'
   import GlassRenderLayer from '../render/GlassRenderLayer.svelte'
   import type { TextureTransform } from '../render/glass-gl'
@@ -64,6 +65,7 @@
   interface Props {
     viewport: ViewportController
     /** Reference-image underlay layers to draw beneath the content (F-051). */
+    placement?: ReferenceController
     referenceLayers?: readonly RenderLayer[]
     /** Resolve a reference layer's decoded texture source (F-051). */
     resolveReferenceSource?: ResolveSource
@@ -169,6 +171,7 @@
 
   let {
     viewport,
+    placement,
     referenceLayers = [],
     resolveReferenceSource = () => undefined,
     referenceVersion = 0,
@@ -301,6 +304,11 @@
   }
 
   let stackEl: HTMLDivElement
+  // Keep the photo above the fills and below the network, without exporting it.
+  const splitFills = $derived(
+    !cartoon && !lightMode && !renderMode && referenceLayers.some((l) => l.visible),
+  )
+  let fillCanvas = $state<HTMLCanvasElement>()
   let gridCanvas: HTMLCanvasElement
   let contentCanvas: HTMLCanvasElement
   let overlayCanvas: HTMLCanvasElement
@@ -336,6 +344,7 @@
       const gl = stackEl?.querySelector('canvas.glass-render') as HTMLCanvasElement | null
       if (gl) ctx.drawImage(gl, 0, 0, out.width, out.height)
     }
+    if (splitFills && fillCanvas) ctx.drawImage(fillCanvas, 0, 0)
     ctx.drawImage(contentCanvas, 0, 0)
     const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/png'))
     if (!blob) return null
@@ -378,10 +387,11 @@
         fillBackground(ctx, size, palette.rulerBg)
         drawContent(ctx, viewport.transform, size, segments, palette)
       } else {
+        const fills = splitFills && fillCanvas ? prepareContext(fillCanvas, size, dpr) : ctx
         if (showGlass) {
-          drawGlassFills(ctx, viewport.transform, size, pieces, glassFor, glasses, palette)
+          drawGlassFills(fills, viewport.transform, size, pieces, glassFor, glasses, palette)
         }
-        if (showPieces) drawPieceFills(ctx, viewport.transform, size, pieces, palette)
+        if (showPieces) drawPieceFills(fills, viewport.transform, size, pieces, palette)
         drawContent(ctx, viewport.transform, size, segments, palette, technique)
         if (showCuts) drawCutContours(ctx, viewport.transform, cutContours, palette)
       }
@@ -521,6 +531,7 @@
     void viewport.transform
     void viewport.width
     void viewport.height
+    void fillCanvas
     void viewport.gridVisible
     void segments
     void replicaSegments
@@ -605,6 +616,13 @@
 
   // --- Interaction -----------------------------------------------------------
 
+  let imageDrag = $state<{ pointer: number; controller: ReferenceController } | null>(null)
+  const overImage = $derived(!!viewport.cursorWorld && placement?.canMoveAt(viewport.cursorWorld))
+  function cancelImageDrag() {
+    imageDrag?.controller.cancelMove()
+    imageDrag = null
+  }
+
   let panning = $state(false)
   let spaceDown = $state(false)
   let tapPending = false
@@ -667,6 +685,7 @@
     spaceDown = tapPending = panning = false
     lastPointer = null
     cancelOrigin()
+    cancelImageDrag()
     tools?.clearAxis()
   }
   let lastPointer: { x: number; y: number } | null = null
@@ -719,6 +738,16 @@
       event.preventDefault()
       return
     }
+    if (event.button === 0 && placement) {
+      const world = screenToWorld(viewport.transform, localPoint(event))
+      if (placement.canMoveAt(world)) {
+        placement.beginMove(world)
+        imageDrag = { pointer: event.pointerId, controller: placement }
+        stackEl.setPointerCapture(event.pointerId)
+        event.preventDefault()
+        return
+      }
+    }
     // Left button in select mode drives selection / editing (F-013).
     if (event.button === 0 && editing()) {
       updateSnap(event)
@@ -740,6 +769,10 @@
       lastPointer = { x: event.clientX, y: event.clientY }
       return
     }
+    if (imageDrag?.pointer === event.pointerId) {
+      imageDrag.controller.previewMove(screenToWorld(viewport.transform, point))
+      return
+    }
     if (!drawing()) snap?.clear()
     if (placingBar()) {
       reinforce!.pointerMove(point)
@@ -755,6 +788,12 @@
   }
 
   function handlePointerUp(event: PointerEvent) {
+    if (imageDrag?.pointer === event.pointerId) {
+      imageDrag.controller.previewMove(screenToWorld(viewport.transform, localPoint(event)))
+      imageDrag.controller.finishMove()
+      imageDrag = null
+      return
+    }
     if (!panning && event.button === 0) {
       if (placingBar()) {
         reinforce!.pointerUp()
@@ -812,6 +851,7 @@
   }
 
   function handleDblClick(event: MouseEvent) {
+    if (placement?.canMoveAt(screenToWorld(viewport.transform, localPoint(event)))) return
     // Double-click finishes a polyline chain (the second click already placed the point).
     if (drawing()) {
       tools!.handleKeyDown(new KeyboardEvent('keydown', { key: 'Enter' }))
@@ -840,6 +880,11 @@
       [' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
     )
       return
+    if (imageDrag && event.key === 'Escape') {
+      cancelImageDrag()
+      event.preventDefault()
+      return
+    }
     if (originPointer !== null && event.key === 'Escape') {
       cancelOrigin()
       event.preventDefault()
@@ -949,18 +994,27 @@
     <div
       class="stack"
       tabindex="-1"
+      class:overImage
+      class:moving={!!imageDrag}
       class:panning
       class:space={spaceDown}
       bind:this={stackEl}
       onpointerdown={handlePointerDown}
       onpointermove={handlePointerMove}
       onpointerup={handlePointerUp}
-      onpointercancel={endPan}
+      onlostpointercapture={(e) => {
+        if (imageDrag?.pointer === e.pointerId) cancelImageDrag()
+      }}
+      onpointercancel={(e) => {
+        cancelImageDrag()
+        endPan(e)
+      }}
       onpointerleave={handlePointerLeave}
       ondblclick={handleDblClick}
       onwheel={handleWheel}
     >
       <canvas class="layer" bind:this={gridCanvas}></canvas>
+      {#if splitFills}<canvas class="fill-layer" bind:this={fillCanvas}></canvas>{/if}
       <ReferenceUnderlay
         {viewport}
         layers={referenceLayers}
@@ -1094,13 +1148,18 @@
     touch-action: none;
     cursor: crosshair;
   }
+  .stack.overImage {
+    cursor: grab;
+  }
   .stack.space {
     cursor: grab;
   }
+  .stack.moving,
   .stack.panning {
     cursor: grabbing;
   }
 
+  .fill-layer,
   .layer {
     position: absolute;
     inset: 0;

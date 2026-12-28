@@ -17,7 +17,7 @@
 
   // The selected, editable layer drives handles; a locked layer shows none.
   const layer = $derived(controller.selected)
-  const editable = $derived(layer && !layer.locked ? layer : null)
+  const editable = $derived(layer && layer.visible && !layer.locked ? layer : null)
 
   /** World → overlay-local px (the canvas drawing area is inset by the rulers). */
   function toLocal(p: Vec2): { x: number; y: number } {
@@ -46,9 +46,8 @@
   const calibrationScreens = $derived(controller.calibrationPoints.map(toLocal))
 
   type Drag = {
-    kind: 'corner' | 'move' | 'marker'
+    kind: 'corner' | 'marker'
     index: number
-    last: Vec2
     /** Corner drags: Alt held at press frees the corner (distort) instead of resizing. */
     free: boolean
   }
@@ -56,18 +55,12 @@
 
   function startCorner(event: PointerEvent, index: number) {
     if (!editable) return
-    drag = { kind: 'corner', index, last: toWorld(event), free: event.altKey }
-    capture(event)
-  }
-
-  function startMove(event: PointerEvent) {
-    if (!editable) return
-    drag = { kind: 'move', index: -1, last: toWorld(event), free: false }
+    drag = { kind: 'corner', index, free: event.altKey }
     capture(event)
   }
 
   function startMarker(event: PointerEvent, index: number) {
-    drag = { kind: 'marker', index, last: toWorld(event), free: false }
+    drag = { kind: 'marker', index, free: false }
     capture(event)
   }
 
@@ -85,9 +78,6 @@
       // corner; hold Alt when starting the drag to move that one corner freely instead.
       if (drag.free) controller.dragCorner(editable.id, drag.index, world)
       else controller.scaleFromCorner(editable.id, drag.index, world)
-    } else if (drag.kind === 'move' && editable) {
-      controller.translate(editable.id, world.x - drag.last.x, world.y - drag.last.y)
-      drag.last = world
     } else if (drag.kind === 'marker') {
       controller.setRectifyMarker(drag.index, world)
     }
@@ -118,6 +108,7 @@
   onpointerdown={onSurfacePointerDown}
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
+  onpointercancel={onPointerUp}
 >
   {#if editable && controller.mode === 'place'}
     <!-- Edges between the four destination-quad corners. -->
@@ -135,12 +126,11 @@
       ></button>
     {/each}
     {#if centreScreen}
-      <button
+      <span
         class="handle move"
         style="left:{centreScreen.x}px; top:{centreScreen.y}px"
-        aria-label="Move reference layer"
-        onpointerdown={startMove}
-      ></button>
+        aria-hidden="true"
+      ></span>
     {/if}
   {/if}
 
@@ -238,6 +228,7 @@
     cursor: nwse-resize;
   }
   .handle.move {
+    pointer-events: none;
     border-radius: 50%;
     background: var(--cobalt-500);
   }

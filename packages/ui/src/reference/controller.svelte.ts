@@ -1,4 +1,11 @@
-import { applyHomography, homographyFromQuadToQuad, type Quad, type Vec2 } from '@vitrum/geometry'
+import {
+  pointInRing,
+  applyHomography,
+  homographyFromQuadToQuad,
+  type BBox,
+  type Quad,
+  type Vec2,
+} from '@vitrum/geometry'
 import {
   addReferenceLayer,
   assetIdFor,
@@ -85,8 +92,13 @@ export class ReferenceController {
     return this.#host.getDoc().layers
   }
 
+  // Preview movement without writing a document command for each pointer event.
+  #move = $state<{ layerId: LayerId; start: Vec2; original: Quad; dstQuad: Quad } | null>(null)
+
   get selected(): ReferenceLayer | null {
-    return this.layers.find((l) => l.id === this.selectedId) ?? null
+    const layer = this.layers.find((l) => l.id === this.selectedId)
+    if (!layer) return null
+    return this.#move?.layerId === layer.id ? { ...layer, dstQuad: this.#move.dstQuad } : layer
   }
 
   /** Layers shaped for the WebGL renderer (bottom-to-top draw order = document order). */
@@ -97,7 +109,7 @@ export class ReferenceController {
       naturalWidthPx: l.naturalWidthPx,
       naturalHeightPx: l.naturalHeightPx,
       srcQuad: l.srcQuad,
-      dstQuad: l.dstQuad,
+      dstQuad: this.#move?.layerId === l.id ? this.#move.dstQuad : l.dstQuad,
       opacity: l.opacity,
       desaturate: l.desaturate,
       visible: l.visible,
@@ -107,6 +119,7 @@ export class ReferenceController {
   resolveSource = (assetId: AssetId): TexImageSource | undefined => this.#sources[assetId]
 
   select(id: LayerId | null): void {
+    this.cancelMove()
     this.selectedId = id
     this.mode = 'place'
     this.calibrationPoints = []
@@ -114,6 +127,7 @@ export class ReferenceController {
   }
 
   setMode(mode: ReferenceMode): void {
+    this.cancelMove()
     this.mode = mode
     this.calibrationPoints = []
     this.rectifyMarkers =
@@ -121,7 +135,7 @@ export class ReferenceController {
   }
 
   /** Import a raster image through the host, downscale/embed it and add a layer (FR-3, FR-4). */
-  async importImage(open: () => Promise<OpenedImage | null>): Promise<void> {
+  async importImage(open: () => Promise<OpenedImage | null>, frame?: BBox | null): Promise<void> {
     this.busy = true
     this.error = null
     try {
@@ -133,7 +147,13 @@ export class ReferenceController {
       const asset: ReferenceAsset = { mime: prepared.mime, bytes: prepared.bytes }
       this.assets.set(assetId, asset)
       void this.#ensureSource(assetId)
-      const layer = defaultLayer(assetId, prepared.width, prepared.height, baseName(chosen.path))
+      const layer = defaultLayer(
+        assetId,
+        prepared.width,
+        prepared.height,
+        baseName(chosen.path),
+        frame,
+      )
       this.#host.execute(addReferenceLayer(layer))
       this.select(layer.id)
     } catch (err) {
@@ -214,12 +234,62 @@ export class ReferenceController {
     this.#patch(id, { dstQuad }, `ref-drag-${id}`)
   }
 
+  canMoveAt(world: Vec2): boolean {
+    const layer = this.selected
+    return (
+      !!layer &&
+      this.mode === 'place' &&
+      layer.visible &&
+      !layer.locked &&
+      pointInRing(layer.dstQuad, world)
+    )
+  }
+
+  beginMove(start: Vec2): void {
+    const layer = this.selected
+    if (!layer || !layer.visible || layer.locked || this.mode !== 'place') return
+    this.#move = { layerId: layer.id, start, original: layer.dstQuad, dstQuad: layer.dstQuad }
+  }
+
+  previewMove(world: Vec2): void {
+    const move = this.#move
+    if (!move) return
+    const dx = world.x - move.start.x,
+      dy = world.y - move.start.y
+    move.dstQuad = move.original.map((p) => ({ x: p.x + dx, y: p.y + dy })) as unknown as Quad
+  }
+
+  finishMove(): void {
+    const move = this.#move
+    this.cancelMove()
+    if (!move) return
+    const layer = this.selected
+    if (!layer || layer.id !== move.layerId || layer.locked || !layer.visible) return
+    this.translate(
+      layer.id,
+      move.dstQuad[0].x - move.original[0].x,
+      move.dstQuad[0].y - move.original[0].y,
+    )
+  }
+
+  cancelMove(): void {
+    this.#move = null
+  }
+
+  // Reverse source correspondence so calibration, perspective footprint and trace agree.
+  flip(id: LayerId, axis: 'x' | 'y'): void {
+    const layer = this.#layer(id)
+    if (!layer || layer.locked || !layer.visible || this.mode !== 'place') return
+    const [a, b, c, d] = layer.srcQuad
+    this.#patch(id, { srcQuad: axis === 'x' ? [b, a, d, c] : [d, c, b, a] })
+  }
+
   /** Translate the whole layer by a world-space delta (body drag). */
   translate(id: LayerId, dx: number, dy: number): void {
     const layer = this.#layer(id)
     if (!layer || layer.locked) return
     const dstQuad = layer.dstQuad.map((p) => ({ x: p.x + dx, y: p.y + dy })) as unknown as Quad
-    this.#patch(id, { dstQuad }, `ref-move-${id}`)
+    if (dx || dy) this.#patch(id, { dstQuad })
   }
 
   /** Record a calibration point; the third click restarts a fresh pair. */
@@ -353,9 +423,14 @@ function defaultLayer(
   width: number,
   height: number,
   name: string,
+  frame?: BBox | null,
 ): ReferenceLayer {
   const longest = Math.max(width, height, 1)
-  const scale = DEFAULT_LONGEST_MM / longest
+  const scale = frame
+    ? Math.min((frame.max.x - frame.min.x) / width, (frame.max.y - frame.min.y) / height)
+    : DEFAULT_LONGEST_MM / longest
+  const x = frame ? (frame.min.x + frame.max.x) / 2 : 0
+  const y = frame ? (frame.min.y + frame.max.y) / 2 : 0
   const w = width * scale
   const h = height * scale
   return {
@@ -371,10 +446,10 @@ function defaultLayer(
       { x: 0, y: height },
     ],
     dstQuad: [
-      { x: -w / 2, y: -h / 2 },
-      { x: w / 2, y: -h / 2 },
-      { x: w / 2, y: h / 2 },
-      { x: -w / 2, y: h / 2 },
+      { x: x - w / 2, y: y - h / 2 },
+      { x: x + w / 2, y: y - h / 2 },
+      { x: x + w / 2, y: y + h / 2 },
+      { x: x - w / 2, y: y + h / 2 },
     ],
     opacity: 0.6,
     desaturate: false,

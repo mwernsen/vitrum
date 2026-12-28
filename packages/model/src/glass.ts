@@ -23,6 +23,7 @@ export const TEXTURE_TAGS: readonly TextureTag[] = [
   'streaky',
   'ripple',
   'granite',
+  'reeded',
 ]
 
 /** The transparency classes, in display order. */

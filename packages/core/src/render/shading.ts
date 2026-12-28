@@ -15,7 +15,8 @@ import { clamp01 } from '@vitrum/geometry'
 export type TransparencyClass = 'transparent' | 'translucent' | 'opalescent' | 'opaque'
 
 /** Surface texture of a glass (mirrors `@vitrum/model`'s `TextureTag`). */
-export type TextureTag = 'smooth' | 'hammered' | 'seedy' | 'streaky' | 'ripple' | 'granite'
+export type TextureTag =
+  'smooth' | 'hammered' | 'seedy' | 'streaky' | 'ripple' | 'granite' | 'reeded'
 
 /** A linear RGB colour, each channel in 0..1. */
 export interface Rgb {
@@ -121,6 +122,7 @@ export const TEXTURE_KIND: Record<TextureTag, number> = {
   streaky: 3,
   ripple: 4,
   granite: 5,
+  reeded: 6,
 }
 
 /**
@@ -153,6 +155,7 @@ const TEXTURE_PARAMS: Record<TextureTag, TextureParams> = {
   seedy: { kind: TEXTURE_KIND.seedy, frequencyPerMm: 0.32, amplitude: 0.26, anisotropy: 1 },
   streaky: { kind: TEXTURE_KIND.streaky, frequencyPerMm: 0.07, amplitude: 0.34, anisotropy: 6 },
   ripple: { kind: TEXTURE_KIND.ripple, frequencyPerMm: 0.1, amplitude: 0.26, anisotropy: 4 },
+  reeded: { kind: TEXTURE_KIND.reeded, frequencyPerMm: 1 / 6.35, amplitude: 0.32, anisotropy: 1 },
   granite: { kind: TEXTURE_KIND.granite, frequencyPerMm: 0.45, amplitude: 0.2, anisotropy: 1 },
 }
 
@@ -261,6 +264,7 @@ const SURFACE: Record<TextureTag, SurfaceParams> = {
   seedy: { reliefMm: 0.45, gloss: 0.85, hueDrift: 0.1, normalStepMm: 0.9 },
   streaky: { reliefMm: 0.32, gloss: 0.8, hueDrift: 0.5, normalStepMm: 3.4 },
   ripple: { reliefMm: 0.7, gloss: 0.95, hueDrift: 0.12, normalStepMm: 2.4 },
+  reeded: { reliefMm: 0.62, gloss: 0.94, hueDrift: 0.03, normalStepMm: 0.18 },
   granite: { reliefMm: 0.24, gloss: 0.55, hueDrift: 0.2, normalStepMm: 0.6 },
 }
 
@@ -311,6 +315,9 @@ export function heightField(texture: TextureTag, x: number, y: number): number {
           Math.sin((fy * 6 * Math.PI) / anisotropy + 5 * (gnoise(fx * 0.23, fy * 0.42) - 0.5)) *
           (0.6 + 0.4 * gnoise(fx, fy))
       )
+    case TEXTURE_KIND.reeded:
+      // Rounded flutes, running along local X at quarter-inch spacing.
+      return Math.sqrt(Math.max(0, 1 - (2 * (fy - Math.floor(fy)) - 1) ** 2))
     case TEXTURE_KIND.granite:
       return gnoise(fx, fy) * 0.6 + gnoise(fx * 2.7, fy * 2.7) * 0.4
     default:
@@ -410,6 +417,8 @@ export function textureModulation(texture: TextureTag, x: number, y: number): nu
       const wave = Math.sin((fy * 6 * Math.PI) / aniso + 5 * (gnoise(fx * 0.23, fy * 0.42) - 0.5))
       return 1 + amp * wave * (0.6 + 0.4 * gnoise(fx, fy))
     }
+    case TEXTURE_KIND.reeded:
+      return 1 + amp * (2 * heightField(texture, x, y) - 1)
     case TEXTURE_KIND.granite: {
       const n = gnoise(fx, fy) * 0.6 + gnoise(fx * 2.7, fy * 2.7) * 0.4
       return 1 + amp * (2 * n - 1)

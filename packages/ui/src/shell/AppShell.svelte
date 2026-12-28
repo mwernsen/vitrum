@@ -212,7 +212,7 @@
     if (current) return untrack(() => current.attachAssets(reference))
   })
   function openAddReference(): void {
-    if (importImage) void reference.importImage(importImage)
+    if (importImage) void reference.importImage(importImage, panelFrame)
   }
 
   const segments = $derived(controller ? Object.values(controller.doc.segments) : [])
@@ -874,7 +874,7 @@
     if (!photoRequested) return
     untrack(() => jump('design', 'trace'))
     onPhotoImported?.()
-    if (importImage) void reference.importImage(importImage)
+    untrack(openAddReference)
   })
 
   // Version history (F-055). Point the controller at the open document's history (keyed by path,
@@ -1255,6 +1255,14 @@
         >↷ Right 90°</button
       >
     </div>
+    <div class="turns">
+      <button disabled={!selectedTextures.length} onclick={() => rotateTextures(-45)}
+        >↶ Left 45°</button
+      >
+      <button disabled={!selectedTextures.length} onclick={() => rotateTextures(45)}
+        >↷ Right 45°</button
+      >
+    </div>
     <button class="breakdown" onclick={() => openSection('glass')}>Choose glass</button>
   {/if}
 {/snippet}
@@ -1429,6 +1437,7 @@
       <div class="viewport">
         <Canvas
           {viewport}
+          placement={canDraw && dockSection === 'trace' ? reference : undefined}
           referenceLayers={reference.renderLayers}
           resolveReferenceSource={reference.resolveSource}
           referenceVersion={reference.sourcesVersion}
@@ -1535,6 +1544,7 @@
     </div>
     {#if viewMode !== 'nest'}
       <Inspector
+        origin={viewport.measurementOrigin}
         unit={viewport.unit}
         {viewMode}
         {edit}

@@ -133,7 +133,15 @@ export function deserializeLibrary(text: string): GlassLibrary {
 }
 
 const VALID_TRANSPARENCY = new Set(['transparent', 'translucent', 'opalescent', 'opaque'])
-const VALID_TEXTURE = new Set(['smooth', 'hammered', 'seedy', 'streaky', 'ripple', 'granite'])
+const VALID_TEXTURE = new Set([
+  'smooth',
+  'hammered',
+  'seedy',
+  'streaky',
+  'ripple',
+  'granite',
+  'reeded',
+])
 
 /** Validate/coerce a parsed value into a `Glass`, or null if it is unusable (missing id/name). */
 function normalizeGlass(value: unknown): Glass | null {

@@ -16,7 +16,15 @@ import {
 } from './shading'
 
 const CLASSES: readonly TransparencyClass[] = ['transparent', 'translucent', 'opalescent', 'opaque']
-const TAGS: readonly TextureTag[] = ['smooth', 'hammered', 'seedy', 'streaky', 'ripple', 'granite']
+const TAGS: readonly TextureTag[] = [
+  'smooth',
+  'hammered',
+  'seedy',
+  'streaky',
+  'ripple',
+  'granite',
+  'reeded',
+]
 
 describe('transmission', () => {
   it('is strictly decreasing clear → solid (FR-2)', () => {

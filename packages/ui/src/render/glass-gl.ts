@@ -39,7 +39,7 @@ import type { CameJoint } from './joints'
 /** How light passes through a glass (mirrors `@vitrum/model`'s `TransparencyClass`). */
 type TransparencyClass = 'transparent' | 'translucent' | 'opalescent' | 'opaque'
 /** Surface texture of a glass (mirrors `@vitrum/model`'s `TextureTag`). */
-type TextureTag = 'smooth' | 'hammered' | 'seedy' | 'streaky' | 'ripple' | 'granite'
+type TextureTag = 'smooth' | 'hammered' | 'seedy' | 'streaky' | 'ripple' | 'granite' | 'reeded'
 /** Solder-bead finish (mirrors `@vitrum/core`'s `SolderFinish`). */
 type SolderFinish = 'silver' | 'copper' | 'black'
 

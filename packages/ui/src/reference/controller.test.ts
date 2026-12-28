@@ -66,6 +66,60 @@ describe('ReferenceController — layer ops (undoable)', () => {
     expect(controller.layers[0]!.visible).toBe(false)
   })
 
+  it('fits a new photo inside the panel and moves it in a single undo step', async () => {
+    const { controller, store } = setup()
+    await controller.importImage(async () => image([1]), {
+      min: { x: 10, y: 20 },
+      max: { x: 110, y: 120 },
+    })
+    const original = controller.selected!.dstQuad
+    expect(original[0]).toEqual({ x: 10, y: 45 })
+    expect(controller.canMoveAt({ x: 35, y: 55 })).toBe(true)
+    expect(controller.canMoveAt({ x: 35, y: 25 })).toBe(false)
+    controller.beginMove({ x: 35, y: 55 })
+    controller.previewMove({ x: 80, y: 70 })
+    expect(controller.renderLayers[0]!.dstQuad[0]).toEqual({ x: 55, y: 60 })
+    expect(store.document.layers[0]!.dstQuad).toEqual(original)
+    controller.cancelMove()
+    expect(controller.selected!.dstQuad).toEqual(original)
+    controller.beginMove({ x: 35, y: 55 })
+    controller.previewMove({ x: 40, y: 65 })
+    controller.previewMove({ x: 60, y: 70 })
+    controller.finishMove()
+    expect(controller.selected!.dstQuad[0]).toEqual({ x: 35, y: 60 })
+    store.undo()
+    expect(controller.selected!.dstQuad).toEqual(original)
+  })
+
+  it('mirrors a calibrated image inside its existing frame and saves the orientation', async () => {
+    const { controller, store } = setup()
+    const { id } = await addLayer(controller)
+    controller.setMode('rectify')
+    controller.applyRectify(500, 250)
+    const {
+      srcQuad: [a, b, c, d],
+      dstQuad,
+    } = controller.selected!
+    controller.flip(id, 'x')
+    expect(controller.selected!.srcQuad).toEqual([b, a, d, c])
+    controller.flip(id, 'y')
+    const restored = unpackDocument(packDocument(store.document, controller.collectAssets()))
+    expect(restored.project.layers[0]).toMatchObject({
+      srcQuad: [c, d, a, b],
+      dstQuad,
+      calibrated: true,
+      rectified: true,
+    })
+    store.undo()
+    expect(controller.selected!.srcQuad).toEqual([b, a, d, c])
+    store.undo()
+    expect(controller.selected!.srcQuad).toEqual([a, b, c, d])
+    controller.toggleLock(id)
+    controller.flip(id, 'x')
+    expect(controller.selected!.srcQuad).toEqual([a, b, c, d])
+    expect(controller.canMoveAt({ x: 0, y: 0 })).toBe(false)
+  })
+
   it('a locked layer ignores transform edits', async () => {
     const { controller } = setup()
     const layer = await addLayer(controller)
