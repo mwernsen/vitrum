@@ -136,7 +136,7 @@ try {
     await click(/Glass library/)
     await click('New glass')
     const chooser = page.waitForEvent('filechooser')
-    await click('Create from photograph')
+    await click('Add photo')
     const sample = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 80
@@ -151,13 +151,24 @@ try {
     await (
       await chooser
     ).setFiles({ name: 'Ridges.png', mimeType: 'image/png', buffer: Buffer.from(sample, 'base64') })
+    await audit('photo choice')
+    await click('Create surface relief')
     await page.getByText(/Backlit preview ·/).waitFor()
     await page.getByLabel('Crop zoom').fill('1.5')
     await page.getByLabel('Horizontal crop').fill('75')
     await page.getByLabel('Direction (°)').fill('45')
     await audit('photo relief')
     await click('Remove relief')
-    await page.getByRole('button', { name: 'Create from photograph' }).waitFor()
+    const swatchChooser = page.waitForEvent('filechooser')
+    await click('Add photo')
+    await (
+      await swatchChooser
+    ).setFiles({ name: 'Swatch.png', mimeType: 'image/png', buffer: Buffer.from(sample, 'base64') })
+    await click('Use as flat swatch')
+    await page.getByLabel('Photographed width (mm)').fill('120')
+    await audit('flat swatch')
+    await click('Remove swatch')
+    await page.getByRole('button', { name: 'Add photo' }).waitFor()
     await page.keyboard.press('Escape')
     await page.getByLabel('Collection', { exact: true }).selectOption('oceanside')
     await audit('catalogue')

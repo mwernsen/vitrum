@@ -5,6 +5,7 @@
   import { createGlassRenderer, type GlassRenderer } from '../render/glass-gl'
   import Button from '../components/Button.svelte'
   import Input from '../components/Input.svelte'
+  import { downscaleImage } from './downscale'
   import { defaults, extract, type Surface } from './photoSurface'
 
   let { draft = $bindable(), busy = $bindable() }: { draft: Glass; busy: boolean } = $props()
@@ -43,14 +44,27 @@
       photoSurface: draft.photoSurface ?? { ...defaults },
     }
   }
-  async function load() {
-    const file = picker.files?.[0]
-    if (!file) return
+  let pending = $state.raw<File>()
+  function choose() {
+    pending = picker.files?.[0]
     picker.value = ''
+    busy = !!pending
+    error = ''
+  }
+  async function load(relief: boolean) {
+    const file = pending
+    if (!file) return
+    pending = undefined
     busy = true
     error = ''
     const url = URL.createObjectURL(file)
     try {
+      if (!relief) {
+        const swatch = await downscaleImage(file)
+        if (active)
+          draft = { ...draft, swatch, name: draft.name || file.name.replace(/\.[^.]+$/, '') }
+        return
+      }
       const img = new Image()
       img.src = url
       await img.decode()
@@ -124,15 +138,37 @@
 <input
   hidden
   type="file"
-  accept="image/jpeg,image/png,image/webp"
+  accept="image/*"
   bind:this={picker}
-  onchange={load}
-  aria-label="Surface photograph"
+  onchange={choose}
+  aria-label="Glass photo"
 />
 {#if !draft.swatch}
-  <Button size="sm" variant="secondary" disabled={busy} onclick={() => picker.click()}
-    >{busy ? 'Reading photograph…' : 'Create from photograph'}</Button
-  >
+  {#if pending}
+    <div class="choice">
+      <strong>How should Vitrum use this photo?</strong>
+      <span class="filename">{pending.name}</span>
+      <Button size="sm" variant="secondary" onclick={() => load(true)}>Create surface relief</Button
+      >
+      <p>Estimate ridges and dips that catch the light. Choose the glass colour separately.</p>
+      <Button size="sm" variant="secondary" onclick={() => load(false)}>Use as flat swatch</Button>
+      <p>
+        Use the photo’s light and dark detail or its backlit colours without adding raised texture.
+      </p>
+      <Button
+        size="sm"
+        variant="ghost"
+        onclick={() => {
+          pending = undefined
+          busy = false
+        }}>Discard photo</Button
+      >
+    </div>
+  {:else}
+    <Button size="sm" variant="secondary" disabled={busy} onclick={() => picker.click()}
+      >{busy ? 'Reading photograph…' : 'Add photo'}</Button
+    >
+  {/if}
 {:else if draft.photoSurface}
   <div class="surface">
     <div class="pair">
@@ -231,6 +267,17 @@
 {#if error}<p role="alert">{error}</p>{/if}
 
 <style>
+  .choice {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .filename {
+    overflow-wrap: anywhere;
+    text-align: left;
+    color: var(--text-muted);
+    font: var(--text-small);
+  }
   .surface {
     display: grid;
     gap: var(--space-2);
