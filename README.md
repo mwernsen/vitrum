@@ -105,7 +105,8 @@ pnpm format:check  # Prettier
 pnpm check         # tsc + svelte-check per package
 pnpm test          # Vitest unit/component tests (core + ui)
 pnpm test:layout   # Headless Chrome desktop layout checks (see docs/design/layout.md)
-pnpm test:e2e      # Playwright driving the built Electron app
+pnpm test:e2e      # Playwright drives Electron with its windows hidden
+VITRUM_E2E_HIDDEN=0 pnpm test:e2e  # Show windows for debugging
 ```
 
 ### Workflow: trunk-based development

@@ -16,6 +16,9 @@ import { recoveryQueue, replaceFile } from './files'
 import { installMcp } from './mcp'
 import { checkUpdates } from './updates'
 
+const hiddenTest = process.env['VITRUM_E2E_HIDDEN'] === '1'
+if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('prohibited')
+
 const queueRecovery = recoveryQueue()
 const clearRecovery = () => queueRecovery(() => rm(autosavePath(), { force: true }))
 const FILE_FILTERS = [{ name: 'Vitrum design', extensions: ['vitrum'] }]
@@ -135,6 +138,8 @@ function createWindow(): BrowserWindow {
     title: 'Vitrum',
     icon,
     webPreferences: {
+      // Keep animation frames and timers running while Playwright drives a hidden window.
+      backgroundThrottling: !hiddenTest,
       preload: join(import.meta.dirname, '../preload/index.mjs'),
       contextIsolation: true,
       // ESM preload scripts require an unsandboxed renderer; context isolation
@@ -144,7 +149,7 @@ function createWindow(): BrowserWindow {
   })
 
   installMcp(window)
-  window.on('ready-to-show', () => window.show())
+  if (!hiddenTest) window.on('ready-to-show', () => window.show())
 
   // Guard against closing with unsaved work. The close event is synchronous, so we
   // cancel it, ask, and re-issue the close once the user confirms.
@@ -603,6 +608,7 @@ void app.whenReady().then(() => {
   registerIpc()
   buildMenu()
   createWindow()
+  if (hiddenTest) return
   createTray()
   if (app.isPackaged) {
     const check = () => void checkUpdates(() => documentDirty)

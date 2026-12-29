@@ -33,6 +33,10 @@ test.afterEach(async () => {
 test('opens a window titled Vitrum', async () => {
   const window = await app.firstWindow()
   await expect(window).toHaveTitle('Vitrum')
+  if (process.env.VITRUM_E2E_HIDDEN !== '0') {
+    const native = await app.browserWindow(window)
+    expect(await native.evaluate((win) => win.isVisible() || win.isFocused())).toBe(false)
+  }
 })
 
 test('renders the cockpit shell regions', async () => {
