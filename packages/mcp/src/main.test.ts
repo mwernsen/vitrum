@@ -71,3 +71,27 @@ it('inspects one saved square over stdio without changing it', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 }, 15000)
+
+it('advertises live tools without tuple-style items that Codex skips', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vitrum-mcp-'))
+  const client = new Client({ name: 'test', version: '1' })
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        cwd: fileURLToPath(new URL('../', import.meta.url)),
+        args: ['--import', 'tsx', 'src/main.ts', '--live', dir],
+      }),
+    )
+    const { tools } = await client.listTools()
+    expect(tools.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['draw_lines', 'draw_curve', 'preview_changes', 'apply_design']),
+    )
+    for (const tool of tools) {
+      expect(JSON.stringify(tool.inputSchema), tool.name).not.toContain('"items":[')
+    }
+  } finally {
+    await client.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 15000)

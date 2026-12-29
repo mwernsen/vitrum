@@ -21,8 +21,19 @@ export const revision = z.string().uuid().describe('Current revision from get_do
 const id = z.string().min(1).max(256)
 const coordinate = z.number().min(-100000).max(100000)
 const size = z.number().positive().max(MAX_PANEL_MM)
-const point = z.tuple([coordinate, coordinate])
-const span = z.tuple([coordinate, coordinate, coordinate, coordinate])
+// Homogeneous arrays keep MCP JSON Schema items object-valued for Codex.
+const point = z
+  .array(coordinate)
+  .length(2)
+  .transform((values) => values as [number, number])
+function four<T extends z.ZodType>(item: T) {
+  type Value = z.output<T>
+  return z
+    .array(item)
+    .length(4)
+    .transform((values) => values as [Value, Value, Value, Value])
+}
+const span = four(coordinate)
 const pieceIds = z.array(id).min(1).max(100)
 const paint = { glassId: id, pieceIds }
 
@@ -208,10 +219,7 @@ export const designs = [
     'Add a complete network in mm. Lines [x1,y1,x2,y2], cubic curves [start,c1,c2,end]. Paint by interior points.',
     {
       lines: z.array(span).max(1000).default([]),
-      curves: z
-        .array(z.tuple([point, point, point, point]))
-        .max(500)
-        .default([]),
+      curves: z.array(four(point)).max(500).default([]),
       paint: z
         .array(z.object({ glassId: id, at: point }))
         .max(500)
