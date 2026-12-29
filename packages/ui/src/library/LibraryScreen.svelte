@@ -1,4 +1,5 @@
 <script lang="ts">
+  import X from 'lucide-svelte/icons/x'
   import Plug from 'lucide-svelte/icons/plug'
   import Check from 'lucide-svelte/icons/check'
   import FileQuestion from 'lucide-svelte/icons/file-question'
@@ -12,8 +13,8 @@
   import type { GlassLibraryController } from '../glass/library.svelte'
   import GlassLibraryView from '../glass/GlassLibraryView.svelte'
 
-  import type { LibraryController } from './controller.svelte'
-  import { editedAt, panelDimensions, panelFigures, readinessPills, relativeTime } from './format'
+  import type { LibraryController, LibraryRow } from './controller.svelte'
+  import { panelDimensions, panelFigures, readinessPills } from './format'
   import { RAIL_ITEMS, type RailId } from './rail'
 
   interface Props {
@@ -109,7 +110,29 @@
     const file = event.dataTransfer?.files?.[0]
     if (file) onDropFile?.(file)
   }
+
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 </script>
+
+{#snippet fileDetails(row: LibraryRow)}
+  <span class="file-detail">
+    {row.modifiedAt === null
+      ? 'Modified date unavailable'
+      : `Modified ${dateFormat.format(row.modifiedAt)}`}
+  </span>
+{/snippet}
+
+{#snippet removeButton(path: string)}
+  <button
+    class="remove"
+    type="button"
+    aria-label="Remove from library"
+    title={`Remove from library. The file stays on disk at ${path}`}
+    onclick={() => void controller.forget(path)}
+  >
+    <X size={16} />
+  </button>
+{/snippet}
 
 <!-- The launch screen is a top-level app state above the cockpit, not a dock section or view mode.
      Structure and metrics follow panel `#2a` of docs/design/portal-redesign.dc.html. -->
@@ -205,7 +228,7 @@
           <section class="resume" aria-label="Continue">
             <span class="eyebrow">Continue</span>
             <div class="hero">
-              <div class="hero-thumb">
+              <div class="hero-thumb" title={hero.entry.path}>
                 {#if controller.thumbnailUrl(hero.entry.path)}
                   <!-- Rendered document content: data-driven, so exempt from the token rule. -->
                   <img src={controller.thumbnailUrl(hero.entry.path)} alt="" />
@@ -214,11 +237,14 @@
                 {/if}
               </div>
               <div class="hero-meta">
-                <strong class="hero-name" title={hero.entry.name}>{hero.entry.name}</strong>
-                <span class="figures">
-                  edited {relativeTime(editedAt(hero.entry))}{#if panelFigures(hero.entry)}
-                    · {panelFigures(hero.entry)}{/if}
-                </span>
+                <div class="design-title">
+                  <strong class="hero-name" title={hero.entry.path}>{hero.entry.name}</strong
+                  >{@render removeButton(hero.entry.path)}
+                </div>
+                {@render fileDetails(hero)}
+                {#if panelFigures(hero.entry)}
+                  <span class="figures">{panelFigures(hero.entry)}</span>
+                {/if}
                 {#if hero.entry.facts}
                   <div class="pills">
                     {#each readinessPills(hero.entry.facts) as pill (pill.id)}
@@ -305,6 +331,7 @@
                   class="thumb"
                   type="button"
                   onclick={() => onOpenEntry(row.entry.path)}
+                  title={row.entry.path}
                   aria-label={`Open ${row.entry.name}`}
                 >
                   {#if url}
@@ -316,7 +343,11 @@
               {/if}
 
               <div class="card-meta">
-                <strong class="card-name" title={row.entry.path}>{row.entry.name}</strong>
+                <div class="design-title">
+                  <strong class="card-name" title={row.entry.path}>{row.entry.name}</strong
+                  >{@render removeButton(row.entry.path)}
+                </div>
+                {@render fileDetails(row)}
                 <!-- Omitted, not zeroed, for an entry with no indexed facts (FR-10 back-compat). -->
                 {#if figures}
                   <span class="figures">{figures}</span>
@@ -326,18 +357,16 @@
                     <Badge tone="warning">File not found</Badge>
                   {:else}
                     <span class="technique">{techniqueLine(row.entry.technique, size)}</span>
-                    <span class="when">{relativeTime(editedAt(row.entry))}</span>
                   {/if}
                 </div>
                 {#if row.missing}
-                  <div class="fixes">
-                    <button type="button" onclick={() => void controller.locate(row.entry.path)}>
-                      Locate…
-                    </button>
-                    <button type="button" onclick={() => void controller.forget(row.entry.path)}>
-                      Remove from library
-                    </button>
-                  </div>
+                  <button
+                    class="locate"
+                    type="button"
+                    onclick={() => void controller.locate(row.entry.path)}
+                  >
+                    Locate…
+                  </button>
                 {/if}
               </div>
             </div>
@@ -752,6 +781,7 @@
 
   .grid {
     display: grid;
+    grid-auto-rows: 1fr;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
   }
@@ -828,8 +858,13 @@
     gap: var(--space-2);
   }
 
-  .technique,
-  .when {
+  .file-detail {
+    overflow-wrap: anywhere;
+    font: var(--text-caption);
+    color: var(--text-muted);
+  }
+
+  .technique {
     font: var(--text-caption);
     color: var(--text-muted);
     white-space: nowrap;
@@ -837,24 +872,40 @@
     text-overflow: ellipsis;
   }
 
-  .fixes {
+  .design-title {
     display: flex;
-    gap: var(--space-3);
-    padding-top: 2px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
   }
 
-  .fixes button {
-    border: none;
-    padding: 0;
-    background: none;
-    color: var(--cobalt-700);
-    font: var(--text-caption);
-    font-weight: 600;
+  .remove,
+  .locate {
+    border: 0;
+    background: transparent;
     cursor: pointer;
+    color: var(--text-muted);
   }
 
-  .fixes button:hover {
-    text-decoration: underline;
+  .remove {
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    height: 28px;
+    border-radius: 50%;
+  }
+
+  .remove:hover,
+  .remove:focus-visible {
+    color: var(--text-strong);
+    background: var(--paper-100);
+  }
+
+  .locate {
+    align-self: flex-start;
+    color: var(--cobalt-700);
+    padding: 0;
   }
 
   /* --- "Start a panel" cell (#2a) --------------------------------------- */

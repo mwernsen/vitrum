@@ -47,11 +47,13 @@ function controllerWith(
   for (const e of entries) {
     library = recordPanelOpened(library, panelEntryFor(e.path, e.project, e.at, e.facts))
   }
-  const stored = serializePanelLibrary(library)
+  let stored = serializePanelLibrary(library)
   const openFile = vi.fn(async () => null)
   const port: LibraryPort = {
     load: async () => stored,
-    save: async () => {},
+    save: async (contents) => {
+      stored = contents
+    },
     stat: async (paths) => paths.map((p) => (present.includes(p) ? 1000 : null)),
     loadThumbnail: async () => null,
     saveThumbnail: async () => {},
@@ -257,6 +259,36 @@ describe('LibraryScreen — the grid (FR-2)', () => {
     expect(card).toHaveTextContent('Lead came · 300.0 × 400.0 mm')
   })
 
+  it('removes same-named panels individually from the grid and Continue', async () => {
+    const { controller } = controllerWith(
+      [
+        { path: '/current/1B.vitrum', project: project('1B'), at: 900 },
+        { path: '/archive/1B.vitrum', project: project('1B'), at: 100 },
+      ],
+      ['/current/1B.vitrum', '/archive/1B.vitrum'],
+    )
+    await controller.init()
+    render(LibraryScreen, { controller, ...baseProps() })
+
+    expect(screen.getAllByTitle('/current/1B.vitrum')).toHaveLength(2)
+    expect(screen.getAllByTitle('/archive/1B.vitrum')).toHaveLength(2)
+    const modified = new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(1000)
+    expect(screen.getAllByText(`Modified ${modified}`)).toHaveLength(2)
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Remove from library', description: /archive/ }),
+    )
+    await waitFor(() => expect(controller.rows).toHaveLength(1))
+    expect(controller.hero?.entry.path).toBe('/current/1B.vitrum')
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
+    await waitFor(() => expect(controller.rows).toHaveLength(0))
+    await controller.init()
+    expect(controller.rows).toHaveLength(0)
+  })
+
   it('marks a vanished file missing, with locate and remove actions (FR-2)', async () => {
     const { controller, openFile } = controllerWith(
       [
@@ -275,7 +307,9 @@ describe('LibraryScreen — the grid (FR-2)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Locate…' }))
     expect(openFile).toHaveBeenCalled()
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Remove from library', description: /gone.vitrum/ }),
+    )
     await waitFor(() => expect(screen.queryByText('Moved away')).not.toBeInTheDocument())
   })
 })

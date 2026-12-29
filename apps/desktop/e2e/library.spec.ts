@@ -162,3 +162,35 @@ test('launching with a file argument bypasses the library (FR-1)', async () => {
 
   await second.app.evaluate(({ app }) => app.exit(0)).catch(() => {})
 })
+
+test('the library preview preserves saved glass colours', async () => {
+  const { app, window } = await launch(isolated('colour').env)
+  try {
+    await window.getByRole('button', { name: 'Try a sample' }).first().click()
+    await expect(window.getByLabel('Unsaved changes')).toBeVisible()
+    await window.keyboard.press('Control+s')
+    await expect(window.getByLabel('Saved', { exact: true })).toBeVisible()
+    await window.getByRole('button', { name: 'Back to panel library' }).click()
+    const preview = window.getByRole('region', { name: 'Continue' }).locator('img')
+    const colours = await preview.evaluate(async (image: HTMLImageElement) => {
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+      let teal = 0
+      let amber = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        const red = pixels[i]!
+        const blue = pixels[i + 2]!
+        if (blue - red > 40) teal++
+        if (red - blue > 80) amber++
+      }
+      return { teal, amber }
+    })
+    expect(colours.teal).toBeGreaterThan(100)
+    expect(colours.amber).toBeGreaterThan(100)
+  } finally {
+    await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+  }
+})

@@ -1,4 +1,4 @@
-import { expandNetwork } from '@vitrum/core'
+import { detectPieces, expandNetwork, pieceKey, pieceOrbits, resolveGeneration } from '@vitrum/core'
 import { outputSegments, type Project } from '@vitrum/model'
 import { bboxOf, bboxUnion, type BBox } from '@vitrum/geometry'
 
@@ -6,10 +6,8 @@ import { segmentToWorldPoints } from './canvas/scene'
 
 /**
  * Render a small preview of a document to PNG bytes — the one document→bitmap renderer, shared by
- * the version browser (F-055 FR-6) and the panel library grid (F-058 FR-6). Thumbnails are lead-line
- * linework (F-055 Decision §5): the symmetry-expanded output network fit to the panel bounds, drawn
- * dark on a paper ground. This is rendered document content (a design preview), so it uses fixed
- * preview colours rather than chrome tokens, mirroring the F-043 snapshot rasteriser.
+ * the version browser (F-055 FR-6) and the panel library grid (F-058 FR-6). Fill assigned panes with their saved glass
+ * colours before drawing the expanded lead network on paper.
  *
  * Called lazily on browse and cached, never on a save or snapshot path, so neither feature adds an
  * editing hitch. Resolves null when no 2D canvas is available (e.g. jsdom in component tests), so
@@ -48,6 +46,34 @@ export async function renderThumbnail(
     const offsetX = (width - bw * scale) / 2 - bounds.min.x * scale
     const offsetY = (height - bh * scale) / 2 - bounds.min.y * scale
     const toScreen = (x: number, y: number) => ({ x: x * scale + offsetX, y: y * scale + offsetY })
+
+    // Match the editor's detection limit and keep unpainted previews inexpensive.
+    if (segments.length <= 2000 && Object.keys(project.assignments).length) {
+      const { pieces, lineage } = detectPieces(segments)
+      const { effective } = resolveGeneration(
+        pieces,
+        lineage,
+        project.assignments,
+        new Map(),
+        pieceOrbits(pieces, project.symmetry),
+      )
+      for (const piece of pieces) {
+        const id = effective.get(pieceKey(piece))
+        const glass = id && project.glasses[id]
+        if (!glass) continue
+        ctx.fillStyle = glass.color
+        ctx.beginPath()
+        for (const ring of [piece.ring, ...piece.holeRings]) {
+          ring.forEach((point, index) => {
+            const p = toScreen(point.x, point.y)
+            if (index === 0) ctx.moveTo(p.x, p.y)
+            else ctx.lineTo(p.x, p.y)
+          })
+          ctx.closePath()
+        }
+        ctx.fill('evenodd')
+      }
+    }
 
     ctx.strokeStyle = INK
     ctx.lineWidth = 1

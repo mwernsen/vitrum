@@ -24,6 +24,7 @@ import { renderThumbnail } from '../thumbnail'
 /** One row of the launch screen's grid: the persisted entry plus what we learned from disk. */
 export interface LibraryRow {
   readonly entry: PanelEntry
+  readonly modifiedAt: number | null
   /** True when the file is gone or unreadable — the missing state with locate / forget (FR-2). */
   readonly missing: boolean
 }
@@ -141,6 +142,7 @@ export class LibraryController {
     const trusting = !this.#deps.port
     this.rows = this.#library.entries.map((entry, i) => ({
       entry,
+      modifiedAt: stats[i] ?? null,
       missing: trusting ? false : stats[i] === null || stats[i] === undefined,
     }))
   }
@@ -221,7 +223,7 @@ export class LibraryController {
   /** The thumbnail cache key for a path, or null while we do not know its modification time. */
   #keyFor(path: string): string | null {
     const mtime = this.#mtimes.get(path)
-    return typeof mtime === 'number' ? panelThumbnailKey(path, mtime) : null
+    return typeof mtime === 'number' ? `glass-v1-${panelThumbnailKey(path, mtime)}` : null
   }
 
   async #loadThumbnail(path: string, key: string): Promise<void> {
