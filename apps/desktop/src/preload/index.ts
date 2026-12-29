@@ -19,6 +19,26 @@ interface OpenedImage {
 // `confirmDiscard` and `confirmRecover` members together satisfy `@vitrum/ui`'s
 // `AppHost`, so the renderer can pass `window.vitrum` straight in as its host (F-002).
 const api = {
+  mcpSetup: (enabled?: boolean) => ipcRenderer.invoke('mcp:setup', enabled),
+  onMcpOpen: (open: () => void) => {
+    const handler = () => open()
+    ipcRenderer.on('mcp:open', handler)
+    return () => {
+      ipcRenderer.off('mcp:open', handler)
+    }
+  },
+  saveWorkshop: (bytes: Uint8Array) => ipcRenderer.invoke('export:workshop', bytes),
+  onMcp: (handle: (id: string, data: string | null) => void) => {
+    const request = (_: Electron.IpcRendererEvent, id: string, data: string) => handle(id, data)
+    const cancel = (_: Electron.IpcRendererEvent, id: string) => handle(id, null)
+    ipcRenderer.on('mcp:request', request)
+    ipcRenderer.on('mcp:cancel', cancel)
+    return () => {
+      ipcRenderer.off('mcp:request', request)
+      ipcRenderer.off('mcp:cancel', cancel)
+    }
+  },
+  replyMcp: (id: string, data: string) => ipcRenderer.send('mcp:reply', id, data),
   platform: process.platform,
   versions: {
     electron: process.versions.electron,

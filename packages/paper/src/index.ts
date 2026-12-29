@@ -99,3 +99,4 @@ export {
 export { buildSvg } from './svg'
 export { BEZIER_TOLERANCE_MM, buildDxf } from './dxf'
 export { buildExportPdfDocument } from './exportPdf'
+export { buildWorkshopArchive } from './workshop'

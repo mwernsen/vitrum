@@ -1,0 +1,24 @@
+{
+  "name": "@vitrum/automation",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vitrum/core": "workspace:*",
+    "@vitrum/drc": "workspace:*",
+    "@vitrum/geometry": "workspace:*",
+    "@vitrum/model": "workspace:*",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

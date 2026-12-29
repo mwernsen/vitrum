@@ -13,6 +13,7 @@ import {
 } from 'electron'
 
 import { recoveryQueue, replaceFile } from './files'
+import { installMcp } from './mcp'
 import { checkUpdates } from './updates'
 
 const queueRecovery = recoveryQueue()
@@ -142,6 +143,7 @@ function createWindow(): BrowserWindow {
     },
   })
 
+  installMcp(window)
   window.on('ready-to-show', () => window.show())
 
   // Guard against closing with unsaved work. The close event is synchronous, so we
@@ -261,6 +263,10 @@ function buildMenu(): void {
     {
       label: 'Help',
       submenu: [
+        {
+          label: 'AI connection (MCP)…',
+          click: () => BrowserWindow.getFocusedWindow()?.webContents.send('mcp:open'),
+        },
         {
           label: 'Check for Updates…',
           enabled: app.isPackaged,
@@ -458,6 +464,17 @@ function registerIpc(): void {
 
   ipcMain.handle('priceBook:save', async (_event, contents: string) => {
     await writeFile(priceBookPath(), contents, 'utf8')
+  })
+
+  ipcMain.handle('export:workshop', async (_, bytes: Uint8Array) => {
+    const choice = await dialog.showSaveDialog({
+      title: 'Save workshop packet from MCP',
+      defaultPath: 'Vitrum-workshop.zip',
+      filters: [{ name: 'Workshop ZIP', extensions: ['zip'] }],
+    })
+    if (choice.canceled || !choice.filePath) return false
+    await writeFile(choice.filePath, bytes)
+    return true
   })
 
   // Write a generated PDF (F-041). `VITRUM_EXPORT_PATH` bypasses the native dialog so E2E runs write

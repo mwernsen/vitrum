@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Plug from 'lucide-svelte/icons/plug'
   import Check from 'lucide-svelte/icons/check'
   import FileQuestion from 'lucide-svelte/icons/file-question'
   import FolderOpen from 'lucide-svelte/icons/folder-open'
@@ -16,6 +17,8 @@
   import { RAIL_ITEMS, type RailId } from './rail'
 
   interface Props {
+    onMcp?: () => void
+    mcpEnabled?: boolean
     controller: LibraryController
     /** Start a new panel — opens the new-panel dialog (FR-3). */
     onNew: () => void
@@ -35,6 +38,8 @@
 
   let {
     controller,
+    onMcp,
+    mcpEnabled,
     onNew,
     onSample,
     onPhoto,
@@ -168,6 +173,14 @@
           </Tooltip>
         {/if}
       {/each}
+      {#if onMcp}
+        <button class="rail-item" type="button" onclick={onMcp}
+          ><Plug size={16} />AI connection
+          <span class="connection-badge"
+            ><Badge tone={mcpEnabled ? 'success' : 'info'}>{mcpEnabled ? 'On' : 'MCP'}</Badge></span
+          ></button
+        >
+      {/if}
     </nav>
 
     <main class="content">
@@ -465,6 +478,10 @@
     color: var(--ink-600);
     font: 500 13.5px/1.2 var(--font-sans);
     text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
   }
 
   .rail-item.active {
@@ -473,9 +490,27 @@
     font-weight: 600;
   }
 
+  .rail-item:enabled:is(:hover, :focus-visible) {
+    background: var(--cobalt-100);
+    color: var(--cobalt-700);
+  }
+
+  .rail-item.active:is(:hover, :focus-visible) {
+    box-shadow: inset 3px 0 var(--cobalt-600);
+  }
+
+  .rail-item:enabled:is(:hover, :focus-visible) .rail-count {
+    color: inherit;
+  }
+
   .rail-item:disabled {
     opacity: 0.55;
     cursor: not-allowed;
+  }
+
+  .connection-badge {
+    margin-left: auto;
+    display: flex;
   }
 
   .rail-count {

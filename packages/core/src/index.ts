@@ -333,3 +333,5 @@ export {
   type TraceResult,
   type TraceSummary,
 } from './trace'
+export { schematic } from './render/schematic'
+export { PATTERN_KINDS, PATTERN_LIMITS, patternDrafts, type PatternSpec } from './pattern'

@@ -80,6 +80,11 @@ export class DocumentStore {
     this.#commit(after)
   }
 
+  /** Inspect the next history step without consuming it. */
+  historyCommand(direction: 'undo' | 'redo'): Command | undefined {
+    return direction === 'undo' ? this.#undo.at(-1)?.inverse : this.#redo.at(-1)?.command
+  }
+
   /** Undo the most recent history entry. No-op when there is nothing to undo. */
   undo(): void {
     const entry = this.#undo.pop()

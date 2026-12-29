@@ -24,6 +24,7 @@
   "dependencies": {
     "@fontsource-variable/geist-mono": "^5.2.8",
     "@fontsource-variable/onest": "^5.2.11",
+    "@vitrum/automation": "workspace:*",
     "@vitrum/core": "workspace:*",
     "@vitrum/drc": "workspace:*",
     "@vitrum/geometry": "workspace:*",

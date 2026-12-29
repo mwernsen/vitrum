@@ -7,10 +7,13 @@ productName: Vitrum
 directories:
   buildResources: build
 extraResources:
+  - from: out/mcp
+    to: mcp
   - from: resources
     to: .
 files:
   - out/**
+  - '!out/mcp/**'
 
 # Owning `.vitrum` is what makes double-clicking a panel launch (or focus) Vitrum — the OS then
 # delivers the path via `open-file` (macOS) or argv (Windows/Linux), which F-058 FR-1 routes

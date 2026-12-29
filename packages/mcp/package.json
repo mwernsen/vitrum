@@ -1,0 +1,28 @@
+{
+  "name": "@vitrum/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "@resvg/resvg-wasm": "^2.6.2",
+    "@vitrum/automation": "workspace:*",
+    "@vitrum/core": "workspace:*",
+    "@vitrum/drc": "workspace:*",
+    "@vitrum/geometry": "workspace:*",
+    "@vitrum/model": "workspace:*",
+    "esbuild": "0.28.1",
+    "tsx": "^4.20.0",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

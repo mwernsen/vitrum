@@ -1,9 +1,21 @@
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()],
+    plugins: [
+      externalizeDepsPlugin(),
+      {
+        name: 'vitrum-mcp',
+        buildStart() {
+          execFileSync(process.execPath, [resolve('../../packages/mcp/build.mjs')], {
+            stdio: 'inherit',
+          })
+        },
+      },
+    ],
   },
   preload: {
     plugins: [externalizeDepsPlugin()],

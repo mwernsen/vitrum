@@ -67,7 +67,11 @@ export class TraceController {
    * layer with a message pointing at F-051's calibration rather than tracing at a guessed scale
    * (FR-3) — the dialog opens either way, so the refusal is visible instead of silent.
    */
-  async load(layer: ReferenceLayer, asset: ReferenceAsset | undefined): Promise<void> {
+  async load(
+    layer: ReferenceLayer,
+    asset: ReferenceAsset | undefined,
+    options: Partial<TraceOptions> = {},
+  ): Promise<void> {
     this.open = true
     this.busy = true
     this.error = null
@@ -75,7 +79,7 @@ export class TraceController {
     this.#source = null
     this.layerName = layer.name
     this.layerId = layer.id
-    this.options = defaultTraceOptions()
+    this.options = { ...defaultTraceOptions(), ...options }
     try {
       if (!asset) throw new Error('This reference image could not be read.')
       const source = await this.#rasterise(layer, asset)

@@ -64,6 +64,15 @@ saving you time, glass, or frustration at the bench.
 
 ---
 
+## Connect an AI assistant
+
+Open **AI connection** in the desktop library or **Help → AI connection (MCP)**.
+Turn on **Local MCP server** and copy the configuration into a local MCP client.
+An assistant can check the open panel, preview patterns and prepare workshop
+files. You approve edits in Vitrum. The connection is off by default.
+
+[Setup, example prompts and troubleshooting](packages/mcp/README.md)
+
 ## For developers
 
 Desktop application for stained glass design, built with Svelte 5 and Electron.

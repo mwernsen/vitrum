@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { buildWorkshopArchive } from '@vitrum/paper'
   import {
     computeBom,
     computeQuote,
@@ -391,8 +392,7 @@
   // --- Numbering actions (F-040) ---------------------------------------------
 
   /** Renumber every piece under the current scheme, keeping manual overrides (FR-1). One undo step. */
-  function renumberPieces(): void {
-    if (!controller) return
+  function numberingCommand(controller: DocumentController) {
     const result = renumber({
       pieces,
       scheme: controller.doc.numbering.scheme,
@@ -400,7 +400,11 @@
       glassCodes: controller.doc.numbering.glassCodes,
       overrides: Object.fromEntries(numbering.effectiveOverrides),
     })
-    controller.execute(updateNumbering({ auto: result.auto, glassCodes: result.glassCodes }))
+    return updateNumbering({ auto: result.auto, glassCodes: result.glassCodes })
+  }
+
+  function renumberPieces(): void {
+    if (controller) controller.execute(numberingCommand(controller))
   }
 
   function setScheme(scheme: NumberingScheme): void {
@@ -738,6 +742,67 @@
     })
   })
 
+  // The same live data and cut validation serve the drawer, export dialog and automation.
+  $effect(() => {
+    const current = controller
+    if (!current) return
+    function report() {
+      if (!bomReport || !pieces.length) throw Error('No closed pieces to manufacture.')
+      if (invalidCuts.length)
+        throw Error('Resolve invalid cut contours in Vitrum before preparing workshop output.')
+      return bomReport
+    }
+    current.workshop = {
+      selection: () => ({
+        segmentIds: [...selection.selected],
+        pieceIds: [...paint.selectedPieces],
+      }),
+      highlight: (ids) => {
+        const targets = pieces.filter((p) => ids.includes(pieceKey(p)))
+        if (targets.length !== new Set(ids).size) throw Error('Unknown piece.')
+        bom.highlight(targets.map((p) => p.id))
+      },
+      estimate: () => {
+        report()
+        if (!quoteReport) throw Error('Quote not available.')
+        const { currency, materials, labor, subtotal, overhead, margin, total, hasUnpricedGlass } =
+          quoteReport
+        return {
+          currency,
+          materials: materials.subtotal,
+          labor: labor.cost,
+          hours: labor.hours,
+          subtotal,
+          overhead,
+          margin,
+          total,
+          hasUnpricedGlass,
+          unassigned: pieces.length - assignedKeys.length,
+        }
+      },
+      report,
+      numbering: () => numberingCommand(current),
+      archive: async () => {
+        const bom = report()
+        if (!bounds || !assemblyFrame) throw Error('Missing panel bounds.')
+        if (unnumberedCount) throw Error('Number the pieces before preparing the workshop archive.')
+        const extent = bboxExpand(bboxUnion(bounds, assemblyFrame), 0.5)
+        const tiling = print.tilingFor(extent)
+        if (!tiling || tiling.tiles.length > 200)
+          throw Error('Choose a paper size and margins in Export that fit within 200 tiles.')
+        return buildWorkshopArchive(
+          { ...buildTiledScene(current, extent), assemblyFrame },
+          bom,
+          print.optionsFor(panel.name),
+          viewport.unit,
+        )
+      },
+    }
+    return () => {
+      current.workshop = undefined
+    }
+  })
+
   function setBomFactor(patch: Partial<BomSettings>): void {
     controller?.execute(updateBomSettings(patch))
   }
@@ -859,12 +924,29 @@
 
   $effect(() => {
     if (controller)
+      controller.traceReference = async (options) => {
+        const layer =
+          reference.selected ?? (reference.layers.length === 1 ? reference.layers[0] : undefined)
+        if (!layer) throw Error('Select a calibrated image in Tracing first.')
+        const trace = new TraceController()
+        try {
+          await trace.load(layer, reference.assets.get(layer.assetId), options)
+          if (!trace.preview?.segments.length) throw Error(trace.error ?? 'No lines detected.')
+          return addSegments(segmentsFromDrafts(trace.preview.segments, controller.doc.nodes))
+        } finally {
+          trace.dispose()
+        }
+      }
+    if (controller) controller.liveAssignments = () => effectiveGlass
+    if (controller)
       controller.onBeforeSave = () => {
         normalizeAssignments()
         normalizeNumbering()
       }
     const current = controller
     return () => {
+      if (current) current.traceReference = undefined
+      if (current) current.liveAssignments = undefined
       if (current) current.onBeforeSave = undefined
     }
   })

@@ -1,0 +1,142 @@
+import { detectPieces, pieceKey } from '@vitrum/core'
+import { createEmptyProject, outputSegments, STARTER_GLASSES, type Project } from '@vitrum/model'
+import { expect, it } from 'vitest'
+import { inspectProject, optimizeDesign } from '@vitrum/drc'
+import { designSchema, planNetwork, editSchema, planEdit } from './index'
+
+const revision = '935f8783-7ac1-4bf8-92aa-499cdc126031'
+const blank = createEmptyProject()
+const run = (doc: Project, fields: object) => {
+  const edit = editSchema.parse({ ...fields, revision })
+  if (edit.type === 'undo' || edit.type === 'redo' || edit.type === 'number_pieces')
+    throw Error('Requires editor')
+  const { command } = planEdit(doc, edit, () => detectPieces(outputSegments(doc)))
+  const after = command.apply(doc)
+  expect(command.invert(doc).apply(after)).toEqual(doc)
+  return after
+}
+const square = run(blank, {
+  type: 'draw_lines',
+  lines: [
+    [0, 0, 100, 0],
+    [100, 0, 100, 100],
+    [100, 100, 0, 100],
+    [0, 100, 0, 0],
+  ],
+})
+const keys = (project: Project) => detectPieces(outputSegments(project)).pieces.map(pieceKey)
+it('sets up an empty panel without replacing existing work', () => {
+  const setup = {
+    type: 'create_panel',
+    name: 'Star',
+    widthMm: 450,
+    heightMm: 700,
+    technique: 'foil',
+  }
+  expect(run(blank, setup).settings.panelSize).toEqual({ width: 450, height: 700 })
+  expect(() => run(square, setup)).toThrow(/empty/)
+})
+it('uses native curves, vertex moves and symmetry commands', () => {
+  const curve = run(blank, {
+    type: 'draw_curve',
+    start: [0, 0],
+    control1: [40, 30],
+    control2: [60, 30],
+    end: [100, 0],
+  })
+  expect(outputSegments(curve)[0]?.geometry.kind).toBe('cubic')
+  const id = Object.keys(curve.nodes)[0]!
+  const moved = run(curve, { type: 'move_vertex', nodeId: id, position: [2, 4] })
+  expect(moved.nodes[id]?.pos).toEqual({ x: 2, y: 4 })
+  expect(
+    run(moved, { type: 'apply_symmetry', mode: 'radial', count: 5, center: [0, 0] }).symmetry.count,
+  ).toBe(5)
+})
+it('splits exactly one piece and applies a reversible multi-glass palette', () => {
+  const pieceId = keys(square)[0]
+  expect(() => run(square, { type: 'split_piece', pieceId, line: [0, 10, 40, 40] })).toThrow(
+    /divides/,
+  )
+  const split = run(square, { type: 'split_piece', pieceId, line: [0, 50, 100, 50] })
+  const ids = keys(split)
+  expect(ids).toHaveLength(2)
+  const groups = ids.map((key, i) => ({ pieceIds: [key], glassId: STARTER_GLASSES[i]!.id }))
+  const painted = run(split, { type: 'apply_palette', groups })
+  expect(Object.keys(painted.assignments)).toHaveLength(2)
+  expect(() =>
+    run(split, {
+      type: 'apply_palette',
+      groups: [groups[0], { ...groups[1], pieceIds: [ids[0]] }],
+    }),
+  ).toThrow(/Conflicting/)
+})
+it('rejects invalid coordinates and unbounded replication before planning', () => {
+  expect(() => run(blank, { type: 'draw_lines', lines: [[0, 0, NaN, 3]] })).toThrow()
+  expect(() =>
+    run(blank, { type: 'apply_symmetry', mode: 'radial', center: [0, 0], count: 10000 }),
+  ).toThrow()
+})
+
+it('repaints a symmetry group even when the file has an older direct replica assignment', () => {
+  const split = run(square, {
+    type: 'split_piece',
+    pieceId: keys(square)[0],
+    line: [0, 50, 100, 50],
+  })
+  const [source, replica] = keys(split) as [string, string]
+  const original = { ...split, assignments: { [replica]: STARTER_GLASSES[0]!.id } }
+  const glassId = STARTER_GLASSES[1]!.id
+  const edit = editSchema.parse({ type: 'assign_glass', revision, pieceIds: [replica], glassId })
+  if (edit.type !== 'assign_glass') throw Error('Missing glass edit')
+  const plan = planEdit(original, edit, () => ({
+    ...detectPieces(outputSegments(split)),
+    symLineage: { [replica]: source },
+  }))
+  const result = plan.command.apply(original)
+  expect(result.assignments).toEqual({ [source]: glassId })
+  expect(plan.command.invert(original).apply(result)).toEqual(original)
+})
+
+it('adds curves and paints by interior points in one undo step', () => {
+  const design = designSchema.parse({
+    type: 'apply_design',
+    revision,
+    lines: [
+      [0, 0, 100, 0],
+      [100, 0, 100, 100],
+      [100, 100, 0, 100],
+      [0, 100, 0, 0],
+    ],
+    curves: [
+      [
+        [50, 0],
+        [45, 20],
+        [55, 80],
+        [50, 100],
+      ],
+    ],
+    paint: [{ at: [15, 30], glassId: STARTER_GLASSES[0]!.id }],
+  })
+  if (design.type !== 'apply_design') throw Error()
+  const { command } = planNetwork(blank, design)
+  const next = command.apply(blank)
+  expect(inspectProject(next).pieces).toHaveLength(2)
+  expect(inspectProject(next).effective.size).toBe(1)
+  expect(command.invert(blank).apply(next)).toEqual(blank)
+  expect(() =>
+    planNetwork(blank, { ...design, paint: [{ ...design.paint[0]!, at: [300, 300] }] }),
+  ).toThrow(/No piece/)
+})
+it('only merges a small piece by request and preserves paint', () => {
+  const narrow = run(square, { type: 'draw_lines', lines: [[8, 0, 8, 100]] })
+  expect(optimizeDesign(narrow).merges).toBe(0)
+  const plan = optimizeDesign(narrow, true)
+  expect(plan.merges).toBe(1)
+  expect(inspectProject(plan.command!.apply(narrow)).pieces).toHaveLength(1)
+  const painted = run(narrow, {
+    type: 'assign_glass',
+    pieceIds: [pieceKey(inspectProject(narrow).pieces[0]!)],
+    glassId: STARTER_GLASSES[0]!.id,
+  })
+  expect(optimizeDesign(painted, true).merges).toBe(0)
+})

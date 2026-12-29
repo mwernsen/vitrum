@@ -175,3 +175,14 @@ Phase 5 features hang off the trunk independently and can be reordered by intere
 - **M4 "Workshop-ready"** (end of Phase 4): print the cartoon 1:1, hand the cutting
   list to the bench. This is rough feature parity with Diafane's core.
 - **M5+**: differentiation — simulation, quoting, nesting.
+
+## MCP integration
+
+The [desktop setup guide and tool reference](packages/mcp/README.md) cover all four phases.
+
+1. Inspect a saved design, preview the geometry and run design checks.
+2. Connect to the active editor and review undoable changes.
+3. Generate brick, fan and chevron patterns. Compare variants with the current
+   technique, panel dimensions and design rules.
+4. Prepare numbered workshop templates, cutting lists, material and cost estimates.
+   Save a single ZIP through Vitrum’s native dialog.

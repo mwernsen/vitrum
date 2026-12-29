@@ -16,7 +16,7 @@ function sample(c: CubicBezier, n: number): Vec2[] {
  * the sample spacing on a 150 mm curve is ~2 mm, so the metric would report a ~1 mm "error" for a
  * point sitting exactly on the curve.
  */
-const CHAIN_SAMPLES = 4000
+const CHAIN_SAMPLES = 512
 
 function chainError(points: readonly Vec2[], curves: readonly CubicBezier[]): number {
   const samples = curves.map((c) =>
@@ -25,11 +25,21 @@ function chainError(points: readonly Vec2[], curves: readonly CubicBezier[]): nu
   let worst = 0
   for (const p of points) {
     let best = Infinity
-    for (const run of samples) {
-      for (const q of run) {
-        const d = distance(p, q)
-        if (d < best) best = d
+    for (const [index, run] of samples.entries()) {
+      let nearest = 0
+      for (let i = 1; i < run.length; i++) {
+        if (distance(p, run[i]!) < distance(p, run[nearest]!)) nearest = i
       }
+      // Refine between grid points so sampling error cannot mask a near-limit fit.
+      let lo = Math.max(0, nearest - 1) / CHAIN_SAMPLES
+      let hi = Math.min(CHAIN_SAMPLES, nearest + 1) / CHAIN_SAMPLES
+      const at = (t: number) => distance(p, cubicPointAt(curves[index]!, t))
+      for (let step = 0; step < 40; step++) {
+        const delta = (hi - lo) / 3
+        if (at(lo + delta) < at(hi - delta)) hi -= delta
+        else lo += delta
+      }
+      best = Math.min(best, distance(p, run[nearest]!), at((lo + hi) / 2))
     }
     if (best > worst) worst = best
   }
@@ -122,6 +132,14 @@ describe('fitCubics', () => {
       80,
     )
     expect(fitCubics(pts, 0.2)).toEqual(fitCubics(pts, 0.2))
+  })
+
+  it('measures a near-limit fit between samples (seed 803581173)', () => {
+    const pts = sample(
+      cubic({ x: -14, y: -56 }, { x: 97, y: 5 }, { x: -17, y: 41 }, { x: -38, y: -44 }),
+      40,
+    )
+    expect(chainError(pts, fitCubics(pts, 0.5))).toBeLessThanOrEqual(0.500001)
   })
 
   it('holds the tolerance on arbitrary sampled cubics (property)', () => {

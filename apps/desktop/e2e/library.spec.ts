@@ -74,6 +74,28 @@ async function createPanel(window: Page, name: string): Promise<void> {
   await expect(window.getByRole('banner')).toBeVisible()
 }
 
+test('home sidebar highlights each hovered item without changing the active page', async () => {
+  const { app, window } = await launch(isolated('hover').env)
+  try {
+    const rail = window.getByRole('navigation', { name: 'Library sections' })
+    const panels = rail.getByRole('button', { name: /Panels/ })
+    const away = window.getByRole('button', { name: /Open panel/ })
+    for (const name of [/Panels/, /Glass library/, /AI connection/]) {
+      const item = rail.getByRole('button', { name })
+      await away.hover()
+      const resting = await item.evaluate((el) => getComputedStyle(el).backgroundColor)
+      await item.hover()
+      await expect(item).toHaveCSS('cursor', 'pointer')
+      await expect(item).not.toHaveCSS('background-color', resting)
+      await expect(panels).toHaveAttribute('aria-current', 'page')
+      await away.hover()
+      await expect(item).toHaveCSS('background-color', resting)
+    }
+  } finally {
+    await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+  }
+})
+
 test('goes from the launch screen through a new panel and back, with a real indexed figure', async () => {
   const { env } = isolated('library')
   const { app, window } = await launch(env)

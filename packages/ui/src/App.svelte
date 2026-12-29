@@ -15,6 +15,8 @@
   import { startSample } from './library/sample'
   import type { DockSection } from './shell/dock'
   import { PriceBookController } from './quote/priceBook.svelte'
+  import McpSetup from './document/McpSetup.svelte'
+  import LiveMcp from './document/LiveMcp.svelte'
   import AppShell from './shell/AppShell.svelte'
   import { VersionController } from './versions/controller.svelte'
 
@@ -47,6 +49,9 @@
   // The global workshop price book (F-056), persisted through the host's price-book port.
   // svelte-ignore state_referenced_locally
   const priceBook = new PriceBookController(host.priceBook)
+
+  let mcpOpen = $state(false)
+  let mcpEnabled = $state(false)
 
   // The panel library (F-058): the user's recent `.vitrum` files, their missing state and their
   // lazily rendered previews. App-level state, like the glass library and version history.
@@ -256,6 +261,8 @@
 {#if screen === 'library'}
   <LibraryScreen
     controller={library}
+    onMcp={host.mcpSetup ? () => (mcpOpen = true) : undefined}
+    {mcpEnabled}
     onNew={() => showNewPanel()}
     onPhoto={host.import?.openImage ? () => showNewPanel(true) : undefined}
     onSample={() => void trySample()}
@@ -297,6 +304,12 @@
   </div>
 {/if}
 <DebugPalette {controller} />
+{#if host.mcpSetup}
+  <McpSetup {host} bind:open={mcpOpen} bind:enabled={mcpEnabled} />
+{/if}
+{#if host.onMcp}
+  <LiveMcp {host} {controller} active={screen === 'editor' && !newPanelOpen} />
+{/if}
 
 <NewPanelDialog
   open={newPanelOpen}

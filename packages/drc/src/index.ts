@@ -32,3 +32,5 @@ export type {
   Violation,
   WeldQuickFix,
 } from './types'
+export { inspectProject, patternCommand, planPattern } from './pattern'
+export { optimizeDesign } from './optimize'

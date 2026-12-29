@@ -67,6 +67,11 @@ export interface ImportPort {
 }
 
 export interface AppHost {
+  mcpSetup?: (enabled?: boolean) => Promise<{ enabled: boolean; config: string; error?: string }>
+  onMcpOpen?: (open: () => void) => () => void
+  saveWorkshop?: (bytes: Uint8Array) => Promise<boolean>
+  onMcp?: (handle: (id: string, data: string | null) => void) => () => void
+  replyMcp?: (id: string, data: string) => void
   /** File dialogs, disk I/O and crash-recovery snapshots. */
   readonly storage: StoragePort
   /**

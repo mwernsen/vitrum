@@ -1,6 +1,7 @@
 <script lang="ts">
   interface Props {
     label?: string
+    ariaLabel?: string
     /** Two-way bindable checked state. */
     checked?: boolean
     disabled?: boolean
@@ -8,7 +9,7 @@
     onchange?: (checked: boolean) => void
   }
 
-  let { label, checked = $bindable(false), disabled = false, onchange }: Props = $props()
+  let { label, ariaLabel, checked = $bindable(false), disabled = false, onchange }: Props = $props()
 
   function handle(event: Event & { currentTarget: HTMLInputElement }) {
     checked = event.currentTarget.checked
@@ -18,7 +19,14 @@
 
 <label class="switch" data-disabled={disabled}>
   <span class="track">
-    <input type="checkbox" role="switch" {checked} {disabled} onchange={handle} />
+    <input
+      type="checkbox"
+      role="switch"
+      aria-label={ariaLabel}
+      {checked}
+      {disabled}
+      onchange={handle}
+    />
     <span class="knob" aria-hidden="true"></span>
   </span>
   {#if label}<span class="text">{label}</span>{/if}
@@ -60,6 +68,7 @@
   }
 
   .knob {
+    pointer-events: none;
     position: absolute;
     top: 2px;
     left: 2px;

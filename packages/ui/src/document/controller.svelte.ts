@@ -5,6 +5,7 @@ import {
   expandReplicas,
   PieceDetector,
   pieceOrbits,
+  type BomReport,
   type CutContour,
   type DetectionResult,
   type Piece,
@@ -90,6 +91,18 @@ export class DocumentController {
    * the serialized document reflects it.
    */
   onBeforeSave: (() => void) | undefined
+
+  historyCommand = (direction: 'undo' | 'redo') => this.#store.historyCommand(direction)
+  workshop?: {
+    selection: () => { segmentIds: string[]; pieceIds: string[] }
+    highlight: (ids: string[]) => void
+    estimate: () => unknown
+    report: () => BomReport
+    numbering: () => Command
+    archive: () => Promise<Uint8Array>
+  }
+  traceReference?: (options: Partial<import('@vitrum/core').TraceOptions>) => Promise<Command>
+  liveAssignments?: () => Readonly<Record<string, string>>
 
   /**
    * How the reference-image feature (F-051) contributes its embedded image blobs to the `.vitrum`
