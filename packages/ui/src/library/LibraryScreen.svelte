@@ -223,66 +223,6 @@
           </div>
         {/if}
 
-        {#if hero}
-          <!-- "Opens on what's in flight, not an empty grid" — the design's thesis (FR-9). -->
-          <section class="resume" aria-label="Continue">
-            <span class="eyebrow">Continue</span>
-            <div class="hero">
-              <div class="hero-thumb" title={hero.entry.path}>
-                {#if controller.thumbnailUrl(hero.entry.path)}
-                  <!-- Rendered document content: data-driven, so exempt from the token rule. -->
-                  <img src={controller.thumbnailUrl(hero.entry.path)} alt="" />
-                {:else}
-                  <span class="placeholder" aria-hidden="true"></span>
-                {/if}
-              </div>
-              <div class="hero-meta">
-                <div class="design-title">
-                  <strong class="hero-name" title={hero.entry.path}>{hero.entry.name}</strong
-                  >{@render removeButton(hero.entry.path)}
-                </div>
-                {@render fileDetails(hero)}
-                {#if panelFigures(hero.entry)}
-                  <span class="figures">{panelFigures(hero.entry)}</span>
-                {/if}
-                {#if hero.entry.facts}
-                  <div class="pills">
-                    {#each readinessPills(hero.entry.facts) as pill (pill.id)}
-                      <span class="pill" data-tone={pill.tone}>
-                        {#if pill.tone === 'done'}
-                          <Check size={12} />
-                        {:else if pill.percent !== undefined}
-                          <span class="dial" style:--dial-pct="{pill.percent}%" aria-hidden="true"
-                          ></span>
-                        {:else}
-                          <span class="dot" aria-hidden="true"></span>
-                        {/if}
-                        {pill.label}
-                      </span>
-                    {/each}
-                  </div>
-                {:else}
-                  <span class="unindexed">Save this panel to see its figures here.</span>
-                {/if}
-              </div>
-              <div class="hero-actions">
-                <button class="primary" type="button" onclick={() => onOpenEntry(hero.entry.path)}>
-                  Resume editing
-                </button>
-                {#if onOpenHistory}
-                  <button
-                    class="secondary"
-                    type="button"
-                    onclick={() => onOpenHistory(hero.entry.path)}
-                  >
-                    Version history
-                  </button>
-                {/if}
-              </div>
-            </div>
-          </section>
-        {/if}
-
         <div class="library-head">
           <h2>All panels</h2>
           {#if controller.rows.length && onSample}
@@ -319,6 +259,73 @@
         {/if}
 
         <div class="grid">
+          {#if hero}
+            <section class="card hero" aria-label="Continue">
+              <button
+                type="button"
+                class="hero-thumb"
+                title={hero.entry.path}
+                aria-label={`Open ${hero.entry.name}`}
+                onclick={() => onOpenEntry(hero.entry.path)}
+              >
+                {#if controller.thumbnailUrl(hero.entry.path)}
+                  <!-- Rendered document content: data-driven, so exempt from the token rule. -->
+                  <img src={controller.thumbnailUrl(hero.entry.path)} alt="" />
+                {:else}
+                  <span class="placeholder" aria-hidden="true"></span>
+                {/if}
+              </button>
+              <div class="hero-meta">
+                <div class="design-title">
+                  <span class="eyebrow">Continue</span>
+                  {@render removeButton(hero.entry.path)}
+                </div>
+                <strong class="hero-name" title={hero.entry.path}>{hero.entry.name}</strong>
+                {@render fileDetails(hero)}
+                {#if panelFigures(hero.entry)}
+                  <span class="figures">{panelFigures(hero.entry)}</span>
+                {/if}
+                {#if hero.entry.facts}
+                  <div class="pills">
+                    {#each readinessPills(hero.entry.facts) as pill (pill.id)}
+                      <span class="pill" data-tone={pill.tone}>
+                        {#if pill.tone === 'done'}
+                          <Check size={12} />
+                        {:else if pill.percent !== undefined}
+                          <span class="dial" style:--dial-pct="{pill.percent}%" aria-hidden="true"
+                          ></span>
+                        {:else}
+                          <span class="dot" aria-hidden="true"></span>
+                        {/if}
+                        {pill.label}
+                      </span>
+                    {/each}
+                  </div>
+                {:else}
+                  <span class="unindexed">Save this panel to see its figures here.</span>
+                {/if}
+                <div class="hero-actions">
+                  <button
+                    class="primary"
+                    type="button"
+                    onclick={() => onOpenEntry(hero.entry.path)}
+                  >
+                    Resume editing
+                  </button>
+                  {#if onOpenHistory}
+                    <button
+                      class="secondary"
+                      type="button"
+                      onclick={() => onOpenHistory(hero.entry.path)}
+                    >
+                      Version history
+                    </button>
+                  {/if}
+                </div>
+              </div>
+            </section>
+          {/if}
+
           {#each gridRows as row (row.entry.path)}
             {@const url = controller.thumbnailUrl(row.entry.path)}
             {@const size = panelDimensions(row.entry)}
@@ -584,12 +591,6 @@
 
   /* --- "Continue" hero (#2a) -------------------------------------------- */
 
-  .resume {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
   .eyebrow {
     font: var(--text-eyebrow);
     text-transform: uppercase;
@@ -597,26 +598,26 @@
     color: var(--text-muted);
   }
 
-  .hero {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    padding: 16px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    background: var(--paper-50);
+  .card.hero {
+    grid-column: span 2;
+    flex-direction: row;
+    gap: 16px;
   }
 
   .hero-thumb {
-    width: 80px;
-    height: 104px;
-    flex: none;
-    overflow: hidden;
+    position: relative;
+    flex: 0 0 32%;
+    min-height: 120px;
+    padding: 0;
+    border: none;
     border-radius: var(--radius-sm);
-    background: var(--paper-200);
+    background: var(--paper-100);
+    cursor: pointer;
   }
 
   .hero-thumb img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -627,7 +628,19 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
+  }
+
+  /* Two 220px tracks plus the grid gap. */
+  @container (width < 456px) {
+    .card.hero {
+      grid-column: span 1;
+      flex-direction: column;
+    }
+
+    .hero-thumb {
+      flex: none;
+    }
   }
 
   .hero-name {
@@ -698,9 +711,14 @@
 
   .hero-actions {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    margin-top: auto;
+    padding-top: 6px;
     gap: 8px;
-    flex: none;
+  }
+
+  .hero-actions button {
+    padding-inline: 12px;
   }
 
   .primary,
@@ -777,20 +795,14 @@
     font: var(--text-body);
   }
 
-  /* --- 4-column grid (#2a) ---------------------------------------------- */
+  /* --- Responsive grid (#2a) ---------------------------------------------- */
 
   .grid {
+    container-type: inline-size;
     display: grid;
     grid-auto-rows: 1fr;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
     gap: 16px;
-  }
-
-  /* Below the design's 1180px content width four columns stop fitting. */
-  @media (max-width: 1180px) {
-    .grid {
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    }
   }
 
   .card {
@@ -802,6 +814,15 @@
     border-radius: var(--radius-lg);
     background: var(--paper-0);
     box-shadow: var(--shadow-card);
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+
+  .card:hover,
+  .card:focus-within {
+    border-color: var(--cobalt-600);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
   }
 
   .thumb {

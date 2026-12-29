@@ -57,7 +57,7 @@ export class LibraryController {
 
   #library: PanelLibrary = emptyPanelLibrary()
 
-  /** Every known row, newest-opened first (FR-2). */
+  /** Every known row, most recently modified first (FR-2). */
   rows = $state<LibraryRow[]>([])
   /** True once the persisted library has been read. */
   loaded = $state(false)
@@ -74,16 +74,7 @@ export class LibraryController {
    * Deliberately independent of {@link query} — searching the grid must not move the thing you were
    * working on out from under you.
    */
-  hero = $derived.by<LibraryRow | null>(() => {
-    let best: LibraryRow | null = null
-    for (const row of this.rows) {
-      if (row.missing) continue
-      const at = row.entry.lastSavedAt ?? row.entry.lastOpenedAt
-      const bestAt = best ? (best.entry.lastSavedAt ?? best.entry.lastOpenedAt) : -1
-      if (at > bestAt) best = row
-    }
-    return best
-  })
+  hero = $derived(this.rows.find((row) => !row.missing) ?? null)
 
   /**
    * The rows the grid lists: everything except the hero's panel (the design shows the in-flight panel
@@ -128,7 +119,8 @@ export class LibraryController {
 
   /** Re-stat every entry, updating the missing state (and the thumbnail keys) from disk. */
   refresh = async (): Promise<void> => {
-    const paths = this.#library.entries.map((e) => e.path)
+    const entries = this.#library.entries
+    const paths = entries.map((e) => e.path)
     let stats: readonly (number | null)[] = paths.map(() => null)
     if (this.#deps.port && paths.length > 0) {
       try {
@@ -137,14 +129,24 @@ export class LibraryController {
         // Leave every entry unstatted; they render as missing rather than breaking the screen.
       }
     }
+    if (entries !== this.#library.entries) return
     paths.forEach((path, i) => this.#mtimes.set(path, stats[i] ?? null))
     // With no port there is nothing to stat against, so entries are taken at face value.
     const trusting = !this.#deps.port
-    this.rows = this.#library.entries.map((entry, i) => ({
-      entry,
-      modifiedAt: stats[i] ?? null,
-      missing: trusting ? false : stats[i] === null || stats[i] === undefined,
-    }))
+    this.rows = entries
+      .map((entry, i) => ({
+        entry,
+        modifiedAt: stats[i] ?? null,
+        missing: trusting ? false : stats[i] === null || stats[i] === undefined,
+      }))
+      .sort((a, b) => {
+        if (a.missing !== b.missing) return a.missing ? 1 : -1
+        return (
+          (b.modifiedAt ?? 0) - (a.modifiedAt ?? 0) ||
+          (b.entry.lastSavedAt ?? b.entry.lastOpenedAt) -
+            (a.entry.lastSavedAt ?? a.entry.lastOpenedAt)
+        )
+      })
   }
 
   /**

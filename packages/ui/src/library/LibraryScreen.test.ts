@@ -42,6 +42,7 @@ const facts = (over: Partial<PanelFacts> = {}): PanelFacts => ({
 function controllerWith(
   entries: { path: string; project: Project; at: number; facts?: PanelFacts }[],
   present: string[] = entries.map((e) => e.path),
+  modified: Record<string, number> = {},
 ) {
   let library = emptyPanelLibrary()
   for (const e of entries) {
@@ -54,7 +55,7 @@ function controllerWith(
     save: async (contents) => {
       stored = contents
     },
-    stat: async (paths) => paths.map((p) => (present.includes(p) ? 1000 : null)),
+    stat: async (paths) => paths.map((p) => (present.includes(p) ? (modified[p] ?? 1000) : null)),
     loadThumbnail: async () => null,
     saveThumbnail: async () => {},
   }
@@ -220,10 +221,12 @@ describe('LibraryScreen — the grid (FR-2)', () => {
     await controller.init()
     render(LibraryScreen, { controller, ...baseProps(), onOpenEntry })
 
-    // The newest is the hero, so the grid holds the other two.
+    // The newest appears once, as the first card with a clickable preview.
     expect(screen.getByRole('button', { name: 'Open Kitchen transom' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open Art deco door pair' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Open Chapel lancet' })).not.toBeInTheDocument()
+    const preview = screen.getByRole('button', { name: 'Open Chapel lancet' })
+    expect(screen.getByRole('region', { name: 'Continue' })).toContainElement(preview)
+    expect(screen.getAllByText('Chapel lancet')).toHaveLength(1)
 
     await fireEvent.click(screen.getByRole('button', { name: 'Open Kitchen transom' }))
     expect(onOpenEntry).toHaveBeenCalledWith('/a.vitrum')
@@ -315,6 +318,26 @@ describe('LibraryScreen — the grid (FR-2)', () => {
 })
 
 describe('LibraryScreen — the Continue hero (FR-9)', () => {
+  it('orders Continue and the grid by disk modification time even after reopening an older file', async () => {
+    const modified = { '/a': 3000, '/b': 2000, '/c': 1000 }
+    const { controller } = controllerWith(
+      [
+        { path: '/a', project: project('A'), at: 100 },
+        { path: '/b', project: project('B'), at: 200 },
+        { path: '/c', project: project('C'), at: 300 },
+      ],
+      undefined,
+      modified,
+    )
+    await controller.init()
+    expect(controller.hero?.entry.path).toBe('/a')
+    expect(controller.gridRows.map((row) => row.entry.path)).toEqual(['/b', '/c'])
+    modified['/c'] = 4000
+    await controller.refresh()
+    expect(controller.hero?.entry.path).toBe('/c')
+    expect(controller.gridRows.map((row) => row.entry.path)).toEqual(['/a', '/b'])
+  })
+
   it('leads with the most recently edited panel, its figures and its readiness pills', async () => {
     const { controller } = controllerWith([
       { path: '/old.vitrum', project: project('Older panel'), at: 100, facts: facts() },
