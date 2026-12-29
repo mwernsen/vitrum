@@ -31,10 +31,11 @@ function props(overrides: Partial<Parameters<typeof ExportDialog>[1]> = {}) {
 }
 
 describe('ExportDialog (F-043, consolidated)', () => {
-  it('defaults to the design sheet type with scale/look options', () => {
+  it('opens the workshop pattern with print settings collapsed', () => {
     render(ExportDialog, props())
-    expect(screen.getByText(/single sheet holding the whole design/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled()
+    expect(screen.getByText('Separate cutting pages')).toBeInTheDocument()
+    expect(screen.getByText('Print settings').closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled()
   })
 
   it('switches to design files and reveals SVG flavour + hides numbers for linework', async () => {
@@ -60,8 +61,8 @@ describe('ExportDialog (F-043, consolidated)', () => {
     p.controller.docType = 'tiled'
     render(ExportDialog, p)
     expect(screen.getByText(/tiles/)).toBeInTheDocument()
-    expect(screen.getByText(/pages/)).toBeInTheDocument()
-    expect(screen.getByText(/100 mm calibration ruler/)).toBeInTheDocument()
+    expect(screen.getByText(/\d+ pages/)).toBeInTheDocument()
+    expect(screen.getByText(/100%/)).toBeInTheDocument()
     expect(screen.getByText('Alignment marks')).toBeInTheDocument()
   })
 
@@ -71,7 +72,7 @@ describe('ExportDialog (F-043, consolidated)', () => {
     p.print.marginMm = 2000
     render(ExportDialog, p)
     expect(screen.getByText(/no printable area/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeDisabled()
   })
 
   it('offers PDF/CSV for the cutting list, disabled when no BOM', () => {
@@ -80,7 +81,7 @@ describe('ExportDialog (F-043, consolidated)', () => {
     render(ExportDialog, p)
     expect(screen.getByText(/cutting list and bill of materials/)).toBeInTheDocument()
     expect(screen.getByText(/Assign glass to pieces/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeDisabled()
   })
 
   it('describes the PNG snapshot type', () => {
@@ -93,18 +94,18 @@ describe('ExportDialog (F-043, consolidated)', () => {
   it('warns about DRC errors but keeps export enabled (policy: warn)', () => {
     render(ExportDialog, props({ drcErrorCount: 3 }))
     expect(screen.getByRole('alert')).toHaveTextContent(/3 outstanding design rule errors/)
-    expect(screen.getByRole('button', { name: 'Export' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled()
   })
 
   it('disables export when there are no pieces', () => {
     render(ExportDialog, props({ pieceCount: 0 }))
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Export PDF' })).toBeDisabled()
   })
 
   it('fires onExport on click', async () => {
     const p = props()
     render(ExportDialog, p)
-    await fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Export PDF' }))
     expect(p.onExport).toHaveBeenCalledOnce()
   })
 })
@@ -115,7 +116,7 @@ it('identifies an uncuttable piece and lets the maker locate it', async () => {
   p.controller.docType = 'tiled'
   p.print.content = 'cut'
   render(ExportDialog, p)
-  expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Export PDF' })).toBeDisabled()
   await fireEvent.click(screen.getByRole('button', { name: /Locate A4/ }))
   expect(locate).toHaveBeenCalledOnce()
 })
@@ -129,17 +130,42 @@ it('sets print content from the task and offers calibration independently', asyn
     unassignedCount: 1,
   })
   render(ExportDialog, p)
-  await fireEvent.click(screen.getByText('Cut pieces'))
+  await fireEvent.click(screen.getByText('Print settings'))
   expect(p.controller.docType).toBe('tiled')
-  expect(p.print.content).toBe('cut')
-  expect(screen.getByText(/1 without glass/)).toBeInTheDocument()
+  expect(p.print.content).toBe('assembly')
+  expect(screen.getByText(/1 piece without glass/)).toBeInTheDocument()
   await fireEvent.click(screen.getByText('Save one-page calibration PDF'))
   expect(onCalibration).toHaveBeenCalledOnce()
   expect(p.onExport).not.toHaveBeenCalled()
-  await fireEvent.click(screen.getByText('Assemble at 1:1'))
+  await fireEvent.click(screen.getByText('Workshop'))
   expect(p.print.content).toBe('assembly')
-  await fireEvent.click(screen.getByText('Show a client'))
+  await fireEvent.click(screen.getByText('Presentation'))
   expect(p.controller.pdfScaleMode).toBe('fit')
-  await fireEvent.click(screen.getByText('Buy glass'))
+  await fireEvent.click(screen.getByText('Materials'))
   expect(p.controller.docType).toBe('bom')
+})
+
+it('previews the extra cutting page without offering tile controls on a single sheet', async () => {
+  const bounds = { min: vec2(0, 0), max: vec2(150, 260) }
+  const p = props({ bounds })
+  render(ExportDialog, {
+    ...p,
+    previewDocument: () =>
+      p.print.documentFor(
+        {
+          contentBounds: bounds,
+          assemblyFrame: bounds,
+          pieces: [],
+          network: [],
+          cutLines: [],
+          legend: [],
+        },
+        'Test',
+      ),
+  })
+  expect(screen.queryByText('Alignment marks')).toBeNull()
+  expect(screen.getByRole('img', { name: 'Print preview A1' })).toBeInTheDocument()
+  await fireEvent.click(screen.getByText('Separate cutting pages'))
+  await fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+  expect(screen.getByRole('img', { name: 'Print preview Cut A1' })).toBeInTheDocument()
 })

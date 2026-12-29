@@ -92,7 +92,8 @@ test('builds a cost estimate and exports the client quote PDF', async () => {
   const dialog = window.getByRole('dialog', { name: 'Export' })
   await window.getByRole('button', { name: 'Export', exact: true }).click()
   await expect(dialog).toBeVisible()
-  await dialog.getByLabel('What to export').selectOption('quote')
+  await dialog.getByRole('button', { name: 'Presentation' }).click()
+  await dialog.getByLabel('Output').selectOption('quote')
   // Drop the rendered panel image so the export doesn't depend on a canvas snapshot (deterministic).
   await dialog.getByText('Rendered panel image').click()
   await dialog.getByRole('button', { name: 'Export' }).click()

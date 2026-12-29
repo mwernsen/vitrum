@@ -95,7 +95,6 @@ test('exports every document type from the single Export dialog', async () => {
 
   const openExport = window.getByRole('button', { name: 'Export' })
   const dialog = window.getByRole('dialog', { name: 'Export' })
-  const whatToExport = dialog.getByLabel('What to export')
 
   async function exportType(type: string, tune?: () => Promise<void>): Promise<void> {
     // Clear the shared output paths so each poll below waits for this export's fresh write.
@@ -106,7 +105,16 @@ test('exports every document type from the single Export dialog', async () => {
     ])
     await openExport.click()
     await expect(dialog).toBeVisible()
-    await whatToExport.selectOption(type)
+    const category =
+      type === 'design-files'
+        ? 'Files'
+        : type === 'bom'
+          ? 'Materials'
+          : type === 'tiled'
+            ? 'Workshop'
+            : 'Presentation'
+    await dialog.getByRole('button', { name: category }).click()
+    if (category === 'Presentation') await dialog.getByLabel('Output').selectOption(type)
     if (tune) await tune()
     await dialog.getByRole('button', { name: 'Export' }).click()
     await expect(dialog).toBeHidden()

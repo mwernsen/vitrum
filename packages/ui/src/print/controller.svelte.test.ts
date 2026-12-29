@@ -9,7 +9,8 @@ const BOUNDS: BBox = { min: vec2(0, 0), max: vec2(600, 800) }
 const scene: PrintScene = {
   contentBounds: BOUNDS,
   network: [{ points: [vec2(0, 400), vec2(600, 400)], role: 'lead', widthMm: 1.2 }],
-  cutLines: [],
+  assemblyFrame: BOUNDS,
+  cutLines: [[vec2(10, 10), vec2(200, 10), vec2(200, 200), vec2(10, 200)]],
   pieces: [
     {
       ring: [vec2(10, 10), vec2(200, 10), vec2(200, 200), vec2(10, 200)],
@@ -24,14 +25,14 @@ const scene: PrintScene = {
 }
 
 describe('PrintController (F-041)', () => {
-  it('defaults to A4 portrait, 10 mm margin, 15 mm overlap, cartoon', () => {
+  it('defaults to A4 portrait, 10 mm margin, 15 mm overlap, assembly', () => {
     const c = new PrintController()
     const opts = c.optionsFor('Panel')
     expect(opts.paper.id).toBe('a4')
     expect(opts.orientation).toBe('portrait')
     expect(opts.marginMm).toBe(10)
     expect(opts.overlapMm).toBe(15)
-    expect(opts.content).toBe('cartoon')
+    expect(opts.content).toBe('assembly')
     expect(opts.include.calibrationRuler).toBe(true)
   })
 
@@ -81,4 +82,25 @@ describe('PrintController (F-041)', () => {
     expect(c.errorMessage).toBe('disk full')
     expect(c.exporting).toBe(false)
   })
+})
+
+it('chooses a single landscape sheet and suppresses tile furniture', () => {
+  const c = new PrintController()
+  const bounds = { min: vec2(0, 0), max: vec2(260, 150) }
+  expect(c.optionsFor('Panel', bounds)).toMatchObject({
+    orientation: 'landscape',
+    include: { overviewMap: false, alignmentMarks: false, pageLabels: false },
+  })
+  const small = { ...scene, contentBounds: bounds, assemblyFrame: bounds }
+  expect(c.documentFor(small, 'Panel').pages).toHaveLength(1)
+  c.separateCuts = true
+  expect(c.documentFor(small, 'Panel').pages.map((p) => p.label)).toEqual(['A1', 'Cut A1'])
+  c.orientation = 'portrait'
+  expect(c.documentFor(small, 'Panel').pages.map((p) => p.label)).toEqual([
+    'overview',
+    'A1',
+    'B1',
+    'Cut A1',
+    'Cut B1',
+  ])
 })

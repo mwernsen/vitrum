@@ -39,9 +39,7 @@ test.afterEach(async () => {
   await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
 })
 
-// Drives F-041 end to end: draw + number a piece, open the Export dialog, pick the 1:1 tiled
-// cutting-template document type, export, and confirm a real multi-page vector PDF lands on disk
-// (overview page + at least one tile). The tiling grid is previewed on the canvas while active.
+// Verify the combined workshop pattern and optional cutting sheets in one vector PDF.
 test('exports a 1:1 tiled PDF via the Export dialog', async () => {
   const window = await app.firstWindow()
   const canvas = window.getByRole('main', { name: 'Design canvas' })
@@ -62,8 +60,8 @@ test('exports a 1:1 tiled PDF via the Export dialog', async () => {
   await window.getByRole('button', { name: 'Export' }).click()
   const dialog = window.getByRole('dialog', { name: 'Export' })
   await expect(dialog).toBeVisible()
-  await dialog.getByLabel('What to export').selectOption('tiled')
-  await expect(dialog).toContainText('tiles')
+  await expect(dialog.getByRole('img', { name: /Print preview/ })).toBeVisible()
+  await dialog.getByText('Separate cutting pages').click()
   await dialog.getByRole('button', { name: 'Export' }).click()
 
   // The dialog closes on a successful export, and a valid PDF is written to the export path.
@@ -84,11 +82,11 @@ test('exports a 1:1 tiled PDF via the Export dialog', async () => {
   const bytes = await readFile(exportPath)
   expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
 
-  // Parse it back: overview page + at least one tile, at A4 portrait dimensions.
+  // Parse it back: workshop and cutting pages at A4 dimensions.
   const { PDFDocument } = await import('pdf-lib')
   const pdf = await PDFDocument.load(bytes)
   expect(pdf.getPageCount()).toBeGreaterThanOrEqual(2)
   const first = pdf.getPage(0)
-  expect(first.getWidth()).toBeCloseTo((210 * 72) / 25.4, 0)
-  expect(first.getHeight()).toBeCloseTo((297 * 72) / 25.4, 0)
+  expect(Math.min(first.getWidth(), first.getHeight())).toBeCloseTo((210 * 72) / 25.4, 0)
+  expect(Math.max(first.getWidth(), first.getHeight())).toBeCloseTo((297 * 72) / 25.4, 0)
 })

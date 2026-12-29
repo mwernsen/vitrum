@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { buildWorkshopArchive } from '@vitrum/paper'
+  import { buildWorkshopArchive, buildBomDocument, buildExportPdfDocument } from '@vitrum/paper'
   import {
     computeBom,
     computeQuote,
@@ -425,6 +425,12 @@
   // The 1:1 tiled template's settings + tiling live on the F-041 print controller; the export dialog
   // composes it (plus the F-042 BOM controller) rather than owning a separate dialog.
   const print = new PrintController()
+  try {
+    const saved = localStorage.getItem('vitrum.workshop.paper')
+    if (saved && ['a4', 'a3', 'letter'].includes(saved)) print.paperId = saved
+  } catch {
+    /* Storage can be disabled. */
+  }
   // The export hub's own state (document type + design PDF / SVG / DXF / PNG options).
   const exporter = new ExportController()
   // The canvas hands back a PNG-snapshot getter once mounted (rasterises the live design).
@@ -452,17 +458,31 @@
     }))
   })
 
-  const legendRows = () =>
+  const legendRows = (codes?: Readonly<Record<string, string>>) =>
     legend.map((row) => ({
-      code: row.code,
+      code: codes?.[row.glassId] ?? row.code,
       name: row.name,
       manufacturer: row.manufacturer,
       color: controller?.doc.glasses[row.glassId]?.color,
       count: row.count,
     }))
 
+  // Keep the PDF, cutting list and CSV in sync without changing the project's numbering.
+  const exportNumbering = $derived.by(() => {
+    const ctrl = controller
+    if (!ctrl) return { auto: {}, glassCodes: {} }
+    return renumber({
+      pieces,
+      scheme: 'grouped',
+      glassOf: (piece) => assignments.glassFor(piece),
+      glassCodes: ctrl.doc.numbering.glassCodes,
+      overrides: Object.fromEntries(numbering.labels),
+    })
+  })
+
   /** Build the F-041 print scene (1:1 tiled document type) from the live derived data. */
   function buildTiledScene(ctrl: DocumentController, b: BBox) {
+    const temporary = exportNumbering
     return buildPrintScene({
       contentBounds: b,
       segments: ctrl.outputNetwork(),
@@ -476,9 +496,9 @@
       cutContours: drcCutContours,
       glassFor: (piece) => assignments.glassFor(piece),
       glasses: projectGlasses,
-      labelFor: (piece) => numbering.labelFor(piece),
+      labelFor: (piece) => numbering.labelFor(piece) ?? temporary.auto[pieceKey(piece)],
       placementFor: (piece) => numbering.placements.get(pieceKey(piece)),
-      legend: legendRows(),
+      legend: legendRows(temporary.glassCodes),
     })
   }
 
@@ -555,8 +575,27 @@
     tracer.close()
   }
 
+  function workshopScene(ctrl: DocumentController, extent: BBox) {
+    return { ...buildTiledScene(ctrl, extent), assemblyFrame: assemblyFrame ?? undefined }
+  }
+
+  function previewDocument() {
+    if (!controller || !bounds) return null
+    if (exporter.docType === 'tiled')
+      return print.documentFor(workshopScene(controller, printBounds ?? bounds), panel.name)
+    if (exporter.docType === 'design-sheet')
+      return buildExportPdfDocument(
+        buildDesignScene(controller, bounds),
+        exporter.pdfOptions(panel.name),
+      )
+    if (exporter.docType === 'bom' && exporter.bomFormat === 'pdf' && exportReport)
+      return buildBomDocument(exportReport, { projectName: panel.name, unit: viewport.unit })
+    return null
+  }
+
   /** Open the export dialog, seeding technique-aware defaults (F-043). */
   function openExport(): void {
+    exporter.docType = 'tiled'
     if (technique) exporter.applyTechniqueDefaults(technique.kind)
     exporter.open = true
   }
@@ -574,19 +613,16 @@
       case 'tiled':
         if (exportPdf)
           path = await print.export(
-            {
-              ...buildTiledScene(controller, printBounds ?? bounds),
-              assemblyFrame: assemblyFrame ?? undefined,
-            },
+            workshopScene(controller, printBounds ?? bounds),
             panel.name,
             exportPdf,
           )
         break
       case 'bom':
-        if (bomReport && exporter.bomFormat === 'pdf' && exportPdf)
-          path = await bom.exportPdf(bomReport, panel.name, viewport.unit, exportPdf)
-        else if (bomReport && exporter.bomFormat === 'csv' && exportText)
-          path = await bom.exportCsv(bomReport, panel.name, viewport.unit, exportText)
+        if (exportReport && exporter.bomFormat === 'pdf' && exportPdf)
+          path = await bom.exportPdf(exportReport, panel.name, viewport.unit, exportPdf)
+        else if (exportReport && exporter.bomFormat === 'csv' && exportText)
+          path = await bom.exportCsv(exportReport, panel.name, viewport.unit, exportText)
         break
       case 'quote': {
         if (!quoteReport || !exportPdf) break
@@ -725,7 +761,7 @@
 
   // The live cutting list / BOM, derived from the same snapshotted data everything else reads, so it
   // regenerates on any relevant edit and no stale data is reachable (FR-2).
-  const bomReport = $derived.by(() => {
+  function buildReport(forExport: boolean) {
     if (!controller) return null
     return computeBom({
       technique: controller.doc.technique,
@@ -733,14 +769,19 @@
       cutContours: drcCutContours,
       segments: controller.outputNetwork(),
       glasses: projectGlasses,
-      glassCodes: controller.doc.numbering.glassCodes,
+      glassCodes: forExport ? exportNumbering.glassCodes : controller.doc.numbering.glassCodes,
       glassByPiece: effectiveGlass,
-      labelByPiece: Object.fromEntries(numbering.labels),
+      labelByPiece: {
+        ...(forExport ? exportNumbering.auto : {}),
+        ...Object.fromEntries(numbering.labels),
+      },
       reinforcements,
       factors: controller.doc.bom,
       weight: bomWeight,
     })
-  })
+  }
+  const bomReport = $derived(buildReport(false))
+  const exportReport = $derived(buildReport(true))
 
   // The same live data and cut validation serve the drawer, export dialog and automation.
   $effect(() => {
@@ -793,7 +834,7 @@
         return buildWorkshopArchive(
           { ...buildTiledScene(current, extent), assemblyFrame },
           bom,
-          print.optionsFor(panel.name),
+          print.optionsFor(panel.name, extent),
           viewport.unit,
         )
       },
@@ -1693,6 +1734,12 @@
 
 <ExportDialog
   controller={exporter}
+  {previewDocument}
+  onReview={() => {
+    exporter.open = false
+    setViewMode('design')
+    dockSection = 'check'
+  }}
   {print}
   {bom}
   {quote}
@@ -1710,7 +1757,6 @@
   techniqueName={technique?.kind === 'foil' ? 'Copper foil' : 'Lead came'}
   {unassignedCount}
   {unnumberedCount}
-  waived={drc.result.excluded.length}
   onCalibration={exportPdf ? () => void print.calibration(exportPdf!) : undefined}
   onExport={runOutput}
 />

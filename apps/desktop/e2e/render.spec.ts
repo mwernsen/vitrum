@@ -96,7 +96,8 @@ test('render view: switch live, edit in render mode, export a PNG snapshot', asy
   await window.getByRole('button', { name: 'Export', exact: true }).click()
   const dialog = window.getByRole('dialog', { name: 'Export' })
   await expect(dialog).toBeVisible()
-  await dialog.getByLabel('What to export').selectOption('png')
+  await dialog.getByRole('button', { name: 'Presentation' }).click()
+  await dialog.getByLabel('Output').selectOption('png')
   await dialog.getByRole('button', { name: 'Export' }).click()
   await expect(dialog).toBeHidden()
 

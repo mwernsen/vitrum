@@ -43,6 +43,7 @@ export { clipPolygon, clipPolyline } from './clip'
 export {
   columnLabel,
   computeTiling,
+  measureTiling,
   internalSeams,
   tileLabel,
   type Seam,

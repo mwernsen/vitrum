@@ -86,6 +86,33 @@ function buildTilePage(
     if (include.alignmentMarks) drawRegistration(g, tiling, tile, toPage)
   })
 
+  // Put the key in the margin so a one-sheet pattern needs no overview.
+  if (tiling.marginMm >= 8 && (options.content === 'assembly' || options.content === 'cut')) {
+    const start = printable.x + (include.pageLabels ? 46 : 0)
+    const key =
+      options.content === 'cut'
+        ? 'Cutting templates'
+        : 'Workshop   ·   Solid: glass edge   ·   Dashed: seam   ·   Bold: frame'
+    if (start + key.length * 1.25 < printable.x + printable.w)
+      page.text(vec2(start, printable.y - 3.5), key, { sizePt: 6, color: INK, align: 'left' })
+    if (
+      !include.overviewMap &&
+      include.glassCodes &&
+      scene.legend.length &&
+      options.content === 'assembly'
+    ) {
+      const legend = scene.legend.map((row) => row.code + ' ' + row.name).join('   ·   ')
+      const sizePt = Math.min(7, (printable.w * PT_PER_MM) / (legend.length * 0.61))
+      if (sizePt >= 5)
+        page.text(vec2(printable.x, printable.y - 0.7), legend, {
+          sizePt,
+          color: INK,
+          align: 'left',
+          font: 'mono',
+        })
+    }
+  }
+
   // Chrome in the margins.
   if (include.alignmentMarks) drawCropMarks(page, printable)
   if (include.pageLabels) drawPageLabel(page, tiling, tile)

@@ -29,9 +29,9 @@ const scene: ExportScene = {
 }
 
 describe('ExportController (F-043)', () => {
-  it('defaults to the design sheet, SVG linework file option', () => {
+  it('defaults to the workshop pattern, SVG linework file option', () => {
     const c = new ExportController()
-    expect(c.docType).toBe('design-sheet')
+    expect(c.docType).toBe('tiled')
     expect(c.designFileFormat).toBe('svg')
     expect(c.svgFlavor).toBe('linework')
   })
@@ -68,7 +68,7 @@ describe('ExportController (F-043)', () => {
 
   it('exports the design sheet as PDF bytes through savePdf', async () => {
     const c = new ExportController()
-    // docType defaults to 'design-sheet'.
+    c.docType = 'design-sheet'
     const savePdf = vi.fn(async (name: string) => name)
     await c.run(scene, 'Panel', { savePdf })
     expect(savePdf).toHaveBeenCalledWith('Panel.pdf', expect.any(Uint8Array))

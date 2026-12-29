@@ -54,7 +54,7 @@ export type BomFileFormat = 'pdf' | 'csv'
 export class ExportController {
   open = $state(false)
 
-  docType = $state<OutputDocType>('design-sheet')
+  docType = $state<OutputDocType>('tiled')
 
   // design-files.
   designFileFormat = $state<DesignFileFormat>('svg')

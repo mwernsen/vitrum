@@ -100,7 +100,7 @@ test('exports the cutting list & BOM as PDF and CSV via the Export dialog', asyn
 
   // Cutting list & BOM → PDF.
   await openExport.click()
-  await dialog.getByLabel('What to export').selectOption('bom')
+  await dialog.getByRole('button', { name: 'Materials' }).click()
   await dialog.getByLabel('Format').selectOption('pdf')
   await dialog.getByRole('button', { name: 'Export' }).click()
   await expect(dialog).toBeHidden()
@@ -109,7 +109,7 @@ test('exports the cutting list & BOM as PDF and CSV via the Export dialog', asyn
 
   // Cutting list & BOM → CSV.
   await openExport.click()
-  await dialog.getByLabel('What to export').selectOption('bom')
+  await dialog.getByRole('button', { name: 'Materials' }).click()
   await dialog.getByLabel('Format').selectOption('csv')
   await dialog.getByRole('button', { name: 'Export' }).click()
   await expect(dialog).toBeHidden()

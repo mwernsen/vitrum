@@ -3,6 +3,7 @@ import {
   buildCalibrationDocument,
   buildPrintDocument,
   computeTiling,
+  measureTiling,
   DEFAULT_MARGIN_MM,
   DEFAULT_OVERLAP_MM,
   orientedSize,
@@ -29,10 +30,11 @@ export class PrintController {
   open = $state(false)
 
   paperId = $state<string>('a4')
-  orientation = $state<Orientation>('portrait')
+  orientation = $state<Orientation | 'auto'>('auto')
+  separateCuts = $state(false)
   marginMm = $state(DEFAULT_MARGIN_MM)
   overlapMm = $state(DEFAULT_OVERLAP_MM)
-  content = $state<PrintContent>('cartoon')
+  content = $state<PrintContent>('assembly')
   /** Custom sheet size (mm), used when `paperId === 'custom'`. */
   customWidthMm = $state(210)
   customHeightMm = $state(297)
@@ -63,39 +65,74 @@ export class PrintController {
   }
 
   /** The current settings as a {@link PrintOptions} for a given project. */
-  optionsFor(projectName: string): PrintOptions {
+  optionsFor(projectName: string, bounds?: BBox): PrintOptions {
+    const orientation = this.orientationFor(bounds)
+    const grid = bounds && this.measure(bounds, orientation)
+    const multi = !grid || grid.cols * grid.rows > 1
     return {
       paper: this.paper,
-      orientation: this.orientation,
+      orientation,
       marginMm: this.marginMm,
       overlapMm: this.overlapMm,
       content: this.content,
       include: {
         numbers: this.includeNumbers,
         glassCodes: this.includeGlassCodes,
-        alignmentMarks: this.includeAlignmentMarks,
-        pageLabels: this.includePageLabels,
+        alignmentMarks: multi && this.includeAlignmentMarks,
+        pageLabels: multi && this.includePageLabels,
         calibrationRuler: this.includeCalibrationRuler,
-        overviewMap: this.includeOverviewMap,
+        overviewMap: multi && this.includeOverviewMap,
       },
       projectName,
     }
   }
 
-  /** The tile grid over the given content bounds, or null when the settings are degenerate. */
+  private measure(bounds: BBox, orientation: Orientation) {
+    const { widthMm, heightMm } = orientedSize(this.paper, orientation)
+    return measureTiling({
+      contentBounds: bounds,
+      pageWidthMm: widthMm,
+      pageHeightMm: heightMm,
+      marginMm: this.marginMm,
+      overlapMm: this.overlapMm,
+    })
+  }
+
+  orientationFor(bounds?: BBox): Orientation {
+    if (this.orientation !== 'auto') return this.orientation
+    if (!bounds) return 'portrait'
+    const p = this.measure(bounds, 'portrait')
+    const l = this.measure(bounds, 'landscape')
+    return l.cols * l.rows < p.cols * p.rows ? 'landscape' : 'portrait'
+  }
+
+  layoutError =
+    'Margins leave no printable area or the layout exceeds 500 sheets. Check paper, margins and overlap.'
+
   tilingFor(bounds: BBox | null): Tiling | null {
     if (!bounds) return null
-    const { widthMm, heightMm } = orientedSize(this.paper, this.orientation)
     try {
-      return computeTiling({
-        contentBounds: bounds,
-        pageWidthMm: widthMm,
-        pageHeightMm: heightMm,
-        marginMm: this.marginMm,
-        overlapMm: this.overlapMm,
-      })
+      const grid = this.measure(bounds, this.orientationFor(bounds))
+      if (grid.rows * grid.cols > 500) return null
+      return computeTiling(grid)
     } catch {
       return null
+    }
+  }
+
+  documentFor(scene: PrintScene, projectName: string) {
+    if (!this.tilingFor(scene.contentBounds)) throw new Error(this.layoutError)
+    const options = this.optionsFor(projectName, scene.contentBounds)
+    const doc = buildPrintDocument(scene, options)
+    if (!this.separateCuts || options.content !== 'assembly') return doc
+    const cuts = buildPrintDocument(scene, {
+      ...options,
+      content: 'cut',
+      include: { ...options.include, overviewMap: false },
+    })
+    return {
+      ...doc,
+      pages: [...doc.pages, ...cuts.pages.map((page) => ({ ...page, label: 'Cut ' + page.label }))],
     }
   }
 
@@ -120,7 +157,7 @@ export class PrintController {
     this.exporting = true
     this.errorMessage = null
     try {
-      const doc = buildPrintDocument(scene, this.optionsFor(projectName))
+      const doc = this.documentFor(scene, projectName)
       const bytes = await renderPdf(doc)
       const name = `${sanitize(projectName)}-1to1.pdf`
       const path = await savePdf(name, bytes)

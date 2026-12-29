@@ -77,7 +77,7 @@ export function tileLabel(col: number, row: number): string {
  * (margins swallow the sheet) throws; an overlap ≥ the printable dimension is clamped so the step
  * stays positive and the grid still terminates.
  */
-export function computeTiling(options: TilingOptions): Tiling {
+export function measureTiling(options: TilingOptions): Omit<Tiling, 'tiles'> {
   const { contentBounds, pageWidthMm, pageHeightMm, marginMm } = options
 
   const contentWidthMm = pageWidthMm - 2 * marginMm
@@ -100,6 +100,25 @@ export function computeTiling(options: TilingOptions): Tiling {
   const cols = tileCount(panelWidthMm, contentWidthMm, stepXMm)
   const rows = tileCount(panelHeightMm, contentHeightMm, stepYMm)
 
+  return {
+    cols,
+    rows,
+    contentWidthMm,
+    contentHeightMm,
+    stepXMm,
+    stepYMm,
+    overlapMm,
+    marginMm,
+    pageWidthMm,
+    pageHeightMm,
+    contentBounds,
+  }
+}
+
+export function computeTiling(options: TilingOptions): Tiling {
+  const grid = measureTiling(options)
+  const { rows, cols, contentBounds, stepXMm, stepYMm, contentWidthMm, contentHeightMm, marginMm } =
+    grid
   const tiles: Tile[] = []
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
@@ -118,20 +137,7 @@ export function computeTiling(options: TilingOptions): Tiling {
     }
   }
 
-  return {
-    cols,
-    rows,
-    tiles,
-    contentWidthMm,
-    contentHeightMm,
-    stepXMm,
-    stepYMm,
-    overlapMm,
-    marginMm,
-    pageWidthMm,
-    pageHeightMm,
-    contentBounds,
-  }
+  return { ...grid, tiles }
 }
 
 /**
