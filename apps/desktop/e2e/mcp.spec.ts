@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -174,7 +175,13 @@ test('live MCP reviews each batch, checks revisions and participates in undo', a
     expect((await read()).pieces).toBe(12)
   } finally {
     await close?.()
-    await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+    // Chromium can still write profile files after Playwright disconnects.
+    const child = app.process()
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, 'exit')
+      await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+      await exited
+    }
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   }
 })
