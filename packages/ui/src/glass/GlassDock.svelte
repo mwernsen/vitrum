@@ -172,6 +172,7 @@
   <GlassPalette
     {session}
     library={glassLibrary.glasses}
+    stock={glassLibrary.stock}
     {libraryActions}
     project={execute ? projectGlasses : undefined}
     {projectActions}

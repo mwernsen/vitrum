@@ -1,3 +1,4 @@
+import { WorkshopStock } from './stock.svelte'
 import {
   createStarterLibrary,
   deserializeLibrary,
@@ -25,6 +26,7 @@ import {
  * the shipped starter catalog (copy-on-write, FR-2); the shipped data is never mutated.
  */
 export class GlassLibraryController {
+  readonly stock = new WorkshopStock()
   readonly #port: GlassLibraryPort | undefined
 
   library = $state<GlassLibrary>(createStarterLibrary())
@@ -69,6 +71,7 @@ export class GlassLibraryController {
 
   /** Remove a glass from the library, then persist. */
   remove = async (id: GlassId): Promise<void> => {
+    if (this.stock.ids.has('personal:' + id)) this.stock.update(['personal:' + id], false)
     this.library = removeGlassFromLibrary(this.library, id)
     await this.#persist()
   }

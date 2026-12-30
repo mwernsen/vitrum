@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { collectionOptions, collectionGlasses, chip } from './catalogs'
+  import { WorkshopStock } from './stock.svelte'
+  import StockFilter from './StockFilter.svelte'
+  import StockToggle from './StockToggle.svelte'
+  import { collectionOptions, collectionGlasses, chip, isSupplier, stockId } from './catalogs'
   import { PaletteState } from './PaletteState.svelte'
 
   import {
@@ -25,6 +28,7 @@
 
   interface Props {
     /** The global glass library (F-022). */
+    stock?: WorkshopStock
     session?: PaletteState
     library: Glass[]
     libraryActions: GlassScopeActions
@@ -50,6 +54,7 @@
   }
 
   let {
+    stock = new WorkshopStock(),
     session = new PaletteState(),
     library,
     libraryActions,
@@ -74,9 +79,11 @@
   const texture = $derived(session.texture)
   const filter = $derived(toGlassFilter({ query, hue, transparency, texture }))
 
-  const supplier = $derived(scope === 'library' && collection !== '')
+  let supplier = $state(false)
   const activeGlasses = $derived(
-    scope === 'project' && project ? project : collectionGlasses(collection, library),
+    scope === 'project' && project
+      ? project
+      : collectionGlasses(collection, library, stock.ids, session.stockOnly),
   )
   const activeActions = $derived(
     scope === 'project' && projectActions ? projectActions : libraryActions,
@@ -104,11 +111,13 @@
   let editing = $state<Glass | null>(null)
 
   function openNew(): void {
+    supplier = false
     editing = null
     editorOpen = true
   }
 
   function openEdit(glass: Glass): void {
+    supplier = scope === 'library' && isSupplier(glass)
     editing = supplier ? { ...glass, id: libraryActions.newId() } : glass
     editorOpen = true
   }
@@ -119,7 +128,7 @@
 
   function onSave(glass: Glass): void {
     activeActions.upsert(glass)
-    if (supplier) session.collection = ''
+    if (scope === 'library' && (supplier || !editing)) session.chooseCollection('', false)
     editorOpen = false
   }
 
@@ -160,9 +169,13 @@
         label="Collection"
         options={collectionOptions}
         value={collection}
-        onchange={(v) => (session.collection = v)}
+        onchange={(v) => session.chooseCollection(v)}
       />
     </div>
+    <StockFilter
+      active={session.stockOnly}
+      onchange={(v) => session.chooseCollection(collection, v)}
+    />
   {/if}
 
   <Input
@@ -200,26 +213,33 @@
 
   <div class="results">
     <span class="count" data-testid="glass-count">{shown.length} of {activeGlasses.length}</span>
-    {#if supplier}
+    {#if shown.some(isSupplier)}
       <small title="Oceanside Compatible® product images. Scale and colour estimated."
         >Oceanside Compatible®</small
       >
     {/if}
   </div>
 
+  {#if stock.unsaved}<p role="alert">
+      Stock changes could not be saved. They will last only for this session.
+    </p>{/if}
   {#if shown.length === 0}
-    <p class="empty">No glass matches these filters.</p>
+    <p class="empty">
+      {scope === 'library' && session.stockOnly && !activeGlasses.length
+        ? 'No stock in this collection. Turn off “In stock only” to add glass.'
+        : 'No glass matches these filters.'}
+    </p>
   {:else}
     {#key JSON.stringify([scope, collection, query, hue, texture, transparency])}
       <ul class="grid">
-        {#each shown as glass (glass.id)}
+        {#each shown as glass (stockId(glass))}
           <li>
             <Card interactive padding="var(--space-2)">
               <button
                 class="glass"
                 class:selected={onSelect && glass.id === selectedId}
                 type="button"
-                aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
+                aria-label={isSupplier(glass) ? glass.name + ' ' + glass.sku : glass.name}
                 aria-pressed={onSelect ? glass.id === selectedId : undefined}
                 onclick={() => (onSelect ? onSelect(glass) : openEdit(glass))}
               >
@@ -253,6 +273,14 @@
                 >
                   +
                 </IconButton>
+              {/if}
+              {#if scope === 'library'}
+                <div class="stock-row">
+                  <StockToggle {stock} id={stockId(glass)} name={glass.name} />
+                  {#if collection === 'all'}<small
+                      >{isSupplier(glass) ? 'Oceanside' : 'My library'}</small
+                    >{/if}
+                </div>
               {/if}
               {#if removable(glass)}
                 <!-- Only for project glass no piece shows any more: experimenting leaves entries
@@ -400,6 +428,17 @@
     column-gap: var(--space-1);
   }
 
+  .grid :global(.card:hover),
+  .grid :global(.card:focus-within) {
+    border-color: var(--ink-500);
+    background: var(--paper-100);
+  }
+  .stock-row {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
   .glass {
     grid-row: 1 / -1;
     display: flex;

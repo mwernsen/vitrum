@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { collectionOptions, collectionGlasses, chip } from './catalogs'
+  import StockToggle from './StockToggle.svelte'
+  import { collectionOptions, collectionGlasses, chip, isSupplier, stockId } from './catalogs'
   let collection = $state('')
-  const supplier = $derived(collection !== '')
+  let supplier = $state(false)
   import { filterGlasses, type Glass, type HueBucket, type TextureTag } from '@vitrum/model'
   import type { TransparencyClass } from '@vitrum/model'
 
   import Button from '../components/Button.svelte'
   import Dialog from '../components/Dialog.svelte'
   import Select from '../components/Select.svelte'
-  import Tag from '../components/Tag.svelte'
+  import StockFilter from './StockFilter.svelte'
 
   import { HUE_OPTIONS, TEXTURE_OPTIONS, TRANSPARENCY_OPTIONS, toGlassFilter } from './facets'
   import GlassEditorDialog from './GlassEditorDialog.svelte'
@@ -35,12 +36,14 @@
 
   let { controller, query, onImport, onExport }: Props = $props()
 
+  const stock = $derived(controller.stock)
+  let stockOnly = $state(false)
   let hue = $state<HueBucket | ''>('')
   let transparency = $state<TransparencyClass | ''>('')
   let texture = $state<TextureTag | ''>('')
 
   const filter = $derived(toGlassFilter({ query, hue, transparency, texture }))
-  const source = $derived(collectionGlasses(collection, controller.glasses))
+  const source = $derived(collectionGlasses(collection, controller.glasses, stock.ids, stockOnly))
   const shown = $derived(filterGlasses(source, filter))
 
   // Editor + delete-confirmation state.
@@ -49,18 +52,23 @@
   let confirmDelete = $state<Glass | null>(null)
 
   function openNew(): void {
+    supplier = false
     editing = null
     editorOpen = true
   }
 
   function openEdit(glass: Glass): void {
+    supplier = isSupplier(glass)
     editing = supplier ? { ...glass, id: controller.newId() } : glass
     editorOpen = true
   }
 
   function onSave(glass: Glass): void {
     void controller.upsert(glass)
-    collection = ''
+    if (supplier || !editing) {
+      collection = ''
+      stockOnly = false
+    }
     editorOpen = false
   }
 
@@ -113,6 +121,7 @@
       value={collection}
       onchange={(v) => (collection = v)}
     />
+    <StockFilter active={stockOnly} onchange={(v) => (stockOnly = v)} />
     <Select
       size="sm"
       label="Hue"
@@ -135,44 +144,56 @@
       onchange={(v) => (texture = v as TextureTag | '')}
     />
     <span class="count" data-testid="glass-home-count">{shown.length} of {source.length}</span>
-    {#if supplier}<small
+    {#if shown.some(isSupplier)}<small
         >Oceanside Compatible® product images. Check colour and scale against a sample.</small
       >{/if}
   </div>
 
+  {#if stock.unsaved}<p role="alert">
+      Stock changes could not be saved. They will last only for this session.
+    </p>{/if}
   {#if shown.length === 0}
-    {#if source.length === 0}
+    {#if stockOnly && !source.length}
+      <p class="note">
+        No glass in stock for this collection. <Button
+          size="sm"
+          variant="secondary"
+          onclick={() => (stockOnly = false)}>Show all glass</Button
+        >
+      </p>
+    {:else if source.length === 0}
       <p class="note" data-testid="glass-home-empty">Your glass library is empty.</p>
     {:else}
       <p class="note" data-testid="glass-home-no-matches">No glass matches these filters.</p>
     {/if}
   {:else}
     <ul class="grid">
-      {#each shown as glass (glass.id)}
+      {#each shown as glass (stockId(glass))}
         {@const commercial = commercialLine(glass)}
-        <li>
-          <!-- The card is the management surface: rich metadata visible (Open question 1). Clicking
-               it opens the editor. Swatch is glass data, exempt from the token rule. -->
+        <li class="card">
           <button
-            class="card"
             type="button"
-            aria-label={supplier ? glass.name + ' ' + glass.sku : glass.name}
+            class="details"
+            aria-label={isSupplier(glass) ? glass.name + ' ' + glass.sku : glass.name}
             onclick={() => openEdit(glass)}
           >
             <span class="swatch" style={chip(glass)} aria-hidden="true"></span>
             <span class="body">
               <span class="name">{glass.name}</span>
               {#if commercial}<span class="commercial">{commercial}</span>{/if}
-              <span class="tags">
-                <Tag>{cap(glass.transparency)}</Tag>
-                <Tag>{glass.photoSurface ? 'Photo relief' : cap(glass.texture)}</Tag>
-                <Tag>{glass.thicknessMm} mm</Tag>
-              </span>
-              {#if glass.pricePerM2 !== undefined}
-                <span class="price">{glass.pricePerM2.toFixed(2)} / m²</span>
-              {/if}
+              <span class="spec"
+                >{cap(glass.transparency)} · {glass.photoSurface
+                  ? 'Photo relief'
+                  : cap(glass.texture)} · {glass.thicknessMm} mm</span
+              >
             </span>
           </button>
+          <div class="foot">
+            <span class="price"
+              >{#if glass.pricePerM2 !== undefined}{glass.pricePerM2.toFixed(2)} / m²{/if}</span
+            >
+            <StockToggle {stock} id={stockId(glass)} name={glass.name} />
+          </div>
         </li>
       {/each}
     </ul>
@@ -271,36 +292,68 @@
 
   .card {
     display: flex;
-    gap: 14px;
-    width: 100%;
-    padding: 14px;
-    text-align: left;
+    flex-direction: column;
+    min-width: 0;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    background: var(--paper-0);
+    background: var(--surface-card);
     box-shadow: var(--shadow-card);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .card:hover,
+  .card:focus-within {
+    border-color: var(--ink-500);
+    box-shadow: 0 5px 16px color-mix(in srgb, var(--ink-950) 14%, transparent);
+  }
+  .details {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    text-align: left;
     cursor: pointer;
+    border: 0;
+    border-radius: inherit;
+    padding: 6px;
+    background: transparent;
   }
-
-  .card:hover {
-    border-color: var(--border-strong);
+  .details:focus-visible {
+    box-shadow: var(--focus-ring);
   }
-
   .swatch {
-    width: 56px;
-    height: 56px;
-    flex: none;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
+    width: 100%;
+    height: 86px;
+    border-radius: calc(var(--radius-lg) - 5px);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-950) 9%, transparent);
   }
-
   .body {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    min-width: 0;
+    gap: 4px;
+    padding: 10px 8px 6px;
+    width: 100%;
   }
-
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 14px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border-subtle);
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .spec {
+    font: var(--text-caption);
+    color: var(--ink-600);
+    margin-top: 3px;
+  }
+  .facets :global(select:hover) {
+    border-color: var(--ink-500);
+    background-color: var(--paper-100);
+    cursor: pointer;
+  }
   .name {
     font: var(--text-h4);
     color: var(--text-strong);
@@ -311,13 +364,6 @@
     font: var(--text-caption);
     color: var(--text-muted);
     overflow-wrap: anywhere;
-  }
-
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 2px;
   }
 
   .price {
