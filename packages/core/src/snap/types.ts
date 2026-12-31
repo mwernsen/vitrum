@@ -6,13 +6,16 @@ import type { Vec2 } from '@vitrum/geometry'
  * wins, and within one kind the nearest candidate wins (FR-2). The order is the contract —
  * do not reorder without updating the acceptance tests.
  */
-export type SnapKind = 'endpoint' | 'intersection' | 'midpoint' | 'on-curve' | 'grid' | 'angle'
+export type SnapKind =
+  'endpoint' | 'intersection' | 'midpoint' | 'center' | 'quadrant' | 'on-curve' | 'grid' | 'angle'
 
 /** The snap kinds in priority order. `resolveSnap` walks this to pick a winner. */
 export const SNAP_KINDS: readonly SnapKind[] = [
   'endpoint',
   'intersection',
   'midpoint',
+  'center',
+  'quadrant',
   'on-curve',
   'grid',
   'angle',
@@ -40,6 +43,8 @@ export const DEFAULT_SNAP_SETTINGS: SnapSettings = {
     endpoint: true,
     intersection: true,
     midpoint: true,
+    center: true,
+    quadrant: true,
     'on-curve': true,
     grid: true,
     angle: true,

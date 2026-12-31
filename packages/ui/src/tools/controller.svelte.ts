@@ -1,5 +1,16 @@
 import {
   arcTool,
+  OFFSET_MODES,
+  POLYGON_SIDES,
+  offsetDistance,
+  offsetDrafts,
+  pickOffsetPath,
+  toMillimetres,
+  type Piece,
+  type OffsetMode,
+  constrainAngle,
+  formatLength,
+  type TechniqueSettings,
   bezierTool,
   borderTool,
   circleTool,
@@ -8,6 +19,8 @@ import {
   identityResolver,
   lineDirectionsAt,
   lineTool,
+  measureTool,
+  planInset,
   parseNumericEntry,
   polygonTool,
   rectangleTool,
@@ -37,6 +50,10 @@ import type { ViewportController } from '../canvas/viewport.svelte'
 /** What the tool layer needs from its surroundings: the viewport and the document. */
 export interface ToolHost {
   readonly viewport: ViewportController
+  getPieces?(): readonly Piece[]
+  getFrame?(): readonly Segment[]
+  getTechnique?(): TechniqueSettings | undefined
+  hasSymmetry?(): boolean
   /** Apply one command to the document. One gesture ⇒ exactly one call (FR-1). */
   execute(command: Command): void
   /** The current segments, so the border tool can enforce one contour per document. */
@@ -56,10 +73,12 @@ const REF_DIR_TOL_PX = 1
  * tools, where Shift keeps the shape square/uniform). Only these tell the resolver to snap along
  * the constrained ray.
  */
-const ANGULAR_CONSTRAINT_TOOLS = new Set<ToolId>(['line', 'arc'])
+const ANGULAR_CONSTRAINT_TOOLS = new Set<ToolId>(['line', 'arc', 'measure'])
 
 /** The tools available for activation, keyed by their single-key shortcut. */
 const SHORTCUTS: Record<string, ToolId> = {
+  o: 'offset',
+  m: 'measure',
   l: 'line',
   a: 'arc',
   b: 'bezier',
@@ -75,6 +94,7 @@ const SHORTCUTS: Record<string, ToolId> = {
  * shortcut set is L/A/B/R/C/P), so it activates from the toolbar only.
  */
 const TOOLS: Partial<Record<ToolId, ToolDef<unknown>>> = {
+  measure: measureTool as ToolDef<unknown>,
   line: lineTool as ToolDef<unknown>,
   arc: arcTool as ToolDef<unknown>,
   bezier: bezierTool as ToolDef<unknown>,
@@ -160,15 +180,138 @@ export class ToolController {
     this.#host = host
   }
 
+  offsetMode = $state<OffsetMode>('Connected')
+  offsetPicked = $state(false)
+  #offsetAt = $state<Vec2 | null>(null)
+  #offsetRadius = $state(0)
+  offsetBlocked = $derived.by(() => this.activeId === 'offset' && !!this.#host.hasSymmetry?.())
+  offsetPath = $derived.by(() => {
+    if (this.activeId !== 'offset' || this.offsetBlocked || !this.#offsetAt) return []
+    return pickOffsetPath(
+      this.#host.getSegments(),
+      this.offsetMode === 'Piece' ? (this.#host.getPieces?.() ?? []) : [],
+      this.#offsetAt,
+      this.#offsetRadius,
+      this.offsetMode,
+    )
+  })
+  offsetMm = $derived.by(() => {
+    if (!this.offsetPicked || !this.#cursor) return 0
+    const d = offsetDistance(this.offsetPath, this.#cursor)
+    if (!this.numericBuffer) return d
+    const n = Number(this.numericBuffer.replace(',', '.'))
+    return Number.isFinite(n) ? toMillimetres(n, this.#host.viewport.unit) * (d < 0 ? -1 : 1) : 0
+  })
+  offsetResult = $derived.by(() =>
+    this.offsetPicked ? offsetDrafts(this.offsetPath, this.offsetMm) : [],
+  )
+  offsetHint = $derived.by(() => {
+    if (this.offsetBlocked) return 'Turn off live symmetry to offset source geometry.'
+    if (!this.offsetPicked)
+      return this.offsetMode === 'Piece'
+        ? 'Click inside a glass piece to offset its outer outline.'
+        : this.offsetMode === 'Connected'
+          ? 'Pick a chain. Selection stops at branches. Use Piece to follow a glass outline.'
+          : this.offsetMode === 'Tangent'
+            ? 'Pick an edge to include smooth continuations.'
+            : 'Pick a line, arc, circle or Bézier.'
+    if (!this.offsetPath.length) return 'Selection changed. Press Esc to pick again.'
+    if (this.offsetMm && !this.offsetResult.length)
+      return 'Offset collapses or crosses itself. Try a smaller distance.'
+    return 'Move to either side. Click to place or type a distance and press Enter.'
+  })
+  offsetReadout = $derived.by(() =>
+    this.offsetPicked ? formatLength(Math.abs(this.offsetMm), this.#host.viewport.unit) : null,
+  )
+  chooseOffset(mode: OffsetMode): void {
+    if (this.activeId !== 'offset') this.activate('offset')
+    this.#resetOffset()
+    this.offsetMode = mode
+  }
+  #resetOffset(): void {
+    this.offsetPicked = false
+    this.#offsetAt = null
+    this.numericBuffer = ''
+  }
+  #offsetPointer(screen: Vec2, down: boolean): void {
+    const at = screenToWorld(this.#host.viewport.transform, screen)
+    this.#cursor = at
+    if (!this.offsetPicked) {
+      this.#offsetAt = at
+      this.#offsetRadius = 8 / this.#host.viewport.transform.scale
+      if (down && this.offsetPath.length) this.offsetPicked = true
+    } else if (down) this.#placeOffset()
+  }
+  #placeOffset(): void {
+    if (!this.offsetResult.length) return
+    this.#commit(this.offsetResult)
+    this.#resetOffset()
+  }
+
+  insetMm = $state<number | undefined>(25)
+  insetPlan = $derived.by(() => {
+    if (this.activeId !== 'inset') return null
+    if (this.#host.hasSymmetry?.())
+      return { error: 'Turn off live symmetry before adding an inset.', drafts: [] }
+    return planInset(
+      this.#host.getSegments(),
+      this.#host.getFrame?.() ?? [],
+      this.insetMm ?? 0,
+      this.#host.getTechnique?.(),
+    )
+  })
+
+  addInset(): void {
+    const plan = this.insetPlan
+    if (!plan?.drafts.length) return
+    this.#commit(plan.drafts)
+    this.deactivate()
+  }
+
+  measurement = $derived.by(() => {
+    void this.#tick
+    if (this.activeId !== 'measure') return null
+    const [a, end] = this.#runner?.anchors() ?? []
+    const b = end ?? this.#cursor
+    if (!a || !b) return null
+    const { x, y } = sub(b, a)
+    const show = (mm: number) => formatLength(mm, this.#host.viewport.unit)
+    const angle = (Math.atan2(y, x) * 180) / Math.PI
+    return [
+      show(Math.hypot(x, y)),
+      'ΔX ' + show(x),
+      'ΔY ' + show(y),
+      x || y ? angle.toFixed(1) + '°' : '—',
+    ].join('  ·  ')
+  })
+
   /** World-space shapes the canvas overlay should paint as live preview. */
   previewShapes = $derived.by<readonly PreviewShape[]>(() => {
     void this.#tick
+    if (this.activeId === 'offset')
+      return [
+        ...this.offsetPath.map((geometry) => ({
+          kind: 'segment' as const,
+          geometry,
+          role: 'lead' as const,
+          highlight: true,
+        })),
+        ...this.offsetResult.map((d) => ({
+          ...d,
+          kind: 'segment' as const,
+          ghost: true,
+          highlight: true,
+        })),
+      ]
+    if (this.insetPlan)
+      return this.insetPlan.drafts.map((d) => ({ ...d, kind: 'segment' as const, ghost: true }))
     return this.#runner ? this.#runner.preview(this.#cursor) : []
   })
 
   /** True while a gesture is mid-flight (an anchor placed, a drag started). */
   active = $derived.by<boolean>(() => {
     void this.#tick
+    if (this.activeId === 'offset') return this.offsetPicked
     return this.#runner?.isActive() ?? false
   })
 
@@ -188,11 +331,33 @@ export class ToolController {
     for (let i = 0; i < steps; i++) this.cycleConstruction()
   }
 
+  variantIndex = $state(0)
+  chooseVariant(index: number): void {
+    if (this.activeId !== 'circle' && this.activeId !== 'polygon') return
+    const count = this.activeId === 'polygon' ? POLYGON_SIDES.length : 2
+    if (this.active || index < 0 || index >= count) return
+    const steps = (index - this.variantIndex + count) % count
+    for (let i = 0; i < steps; i++) this.cycleConstruction()
+  }
+
   centerArc = $state(false)
 
   cycleConstruction(): boolean {
+    if (this.activeId === 'inset') {
+      this.chooseOffset('Single')
+      return true
+    }
+    if (this.activeId === 'offset' && !this.active) {
+      const next = OFFSET_MODES[OFFSET_MODES.indexOf(this.offsetMode) + 1]
+      if (next) this.chooseOffset(next)
+      else this.activate('inset')
+      return true
+    }
     if (this.active || !this.#runner?.cycleMode()) return false
     if (this.activeId === 'guide') this.guideIndex = (this.guideIndex + 1) % GUIDE_MODES.length
+    if (this.activeId === 'circle' || this.activeId === 'polygon')
+      this.variantIndex =
+        (this.variantIndex + 1) % (this.activeId === 'circle' ? 2 : POLYGON_SIDES.length)
     if (this.activeId === 'arc') this.centerArc = !this.centerArc
     this.hint = this.#runner.hint()
     this.#bump()
@@ -203,10 +368,12 @@ export class ToolController {
   activate(id: ToolId): void {
     this.#cancelGesture()
     this.guideIndex = 0
+    this.variantIndex = 0
     const def = TOOLS[id]
     this.#runner = def ? makeRunner(def) : null
     if (id === 'arc' && this.centerArc) this.#runner?.cycleMode()
-    this.activeId = def ? id : 'select'
+    if (id === 'offset') this.offsetMode = 'Connected'
+    this.activeId = id
     this.numericBuffer = ''
     this.hint = this.#runner?.hint() ?? null
     this.#bump()
@@ -225,6 +392,7 @@ export class ToolController {
   // --- Pointer ---------------------------------------------------------------
 
   pointerDown(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
+    if (this.activeId === 'offset') return this.#offsetPointer(screen, true)
     if (!this.#runner) return
     this.#applyMods(mods)
     this.#linePress = this.activeId === 'line' ? screen : null
@@ -250,6 +418,7 @@ export class ToolController {
   }
 
   pointerMove(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
+    if (this.activeId === 'offset') return this.#offsetPointer(screen, false)
     if (!this.#runner) return
     this.#applyMods(mods)
     this.#lastScreen = screen
@@ -289,7 +458,10 @@ export class ToolController {
    */
   handleKeyDown(event: KeyboardEvent): boolean {
     if (isTyping(event.target)) return false
-    if (event.key === 'Shift') this.shift = true
+    if (event.key === 'Shift') {
+      this.shift = true
+      if (!event.repeat && this.activeId === 'measure') this.#refreshPreview()
+    }
     if (event.key === 'Alt') this.alt = true
     if (event.metaKey || event.ctrlKey || event.altKey) return false
 
@@ -312,16 +484,25 @@ export class ToolController {
           this.numericBuffer = ''
           return true
         }
+        if (this.activeId === 'offset') {
+          if (this.offsetPicked) this.#resetOffset()
+          else this.deactivate()
+          return true
+        }
         if (this.active) {
           this.#dispatch({ type: 'escape' })
           return true
         }
-        if (this.#runner) {
+        if (this.#runner || this.activeId === 'inset') {
           this.deactivate()
           return true
         }
         return false
       case 'Enter':
+        if (this.activeId === 'offset') {
+          this.#placeOffset()
+          return true
+        }
         if (!this.#runner) return false
         this.#commitNumericOrFinish()
         return true
@@ -337,14 +518,18 @@ export class ToolController {
     if (shortcut && event.key.length === 1 && !this.#typingNumber()) {
       // Re-pressing the active tool's key cycles its mode (arc construction, N-gon sides)
       // when no gesture is in progress; otherwise it (re)activates the tool.
-      if (shortcut === this.activeId && this.cycleConstruction()) return true
+      if (
+        (shortcut === this.activeId || (shortcut === 'offset' && this.activeId === 'inset')) &&
+        this.cycleConstruction()
+      )
+        return true
       this.activate(shortcut)
       return true
     }
 
     // Numeric entry only while a gesture is in progress, so digits/`-`/`.` otherwise
     // stay free for viewport shortcuts.
-    if (this.active && isNumericChar(event.key)) {
+    if (this.activeId !== 'measure' && this.active && isNumericChar(event.key)) {
       this.numericBuffer += event.key
       return true
     }
@@ -444,8 +629,10 @@ export class ToolController {
 
   #resolve(screen: Vec2): { world: Vec2; settled: boolean } {
     const world = screenToWorld(this.#host.viewport.transform, screen)
-    const anchors = this.#runner?.anchors() ?? []
+    const placed = this.#runner?.anchors() ?? []
     const activeId = this.#runner?.id ?? 'line'
+    // A held reading must not attract or constrain the next measurement.
+    const anchors = activeId === 'measure' && placed.length === 2 ? [] : placed
     const constrain = this.#constraint(anchors, activeId)
     // Project before snapping so intersections are found along the locked axis.
     const project = (point: Vec2): Vec2 => {
@@ -459,6 +646,13 @@ export class ToolController {
       anchors,
       constrain,
     })
+    // Without a snap resolver, keep the preview and readout on the same constrained point.
+    if (activeId === 'measure' && constrain && !resolved.settled && !this.#axis) {
+      return {
+        world: constrainAngle(constrain.origin, resolved.world, constrain.refDirs),
+        settled: true,
+      }
+    }
     return { world: project(resolved.world), settled: !!this.#axis || (resolved.settled ?? false) }
   }
 
@@ -478,6 +672,7 @@ export class ToolController {
   }
 
   #cancelGesture(): void {
+    this.#resetOffset()
     this.#axis = null
     this.#linePress = null
     if (this.#runner && this.#runner.isActive()) this.#runner.reduce({ type: 'escape' })

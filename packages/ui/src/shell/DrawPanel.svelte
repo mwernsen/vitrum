@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     GUIDE_MODES,
+    OFFSET_MODES,
+    POLYGON_SIDES,
     SNAP_KINDS,
     convertLength,
     formatLength,
@@ -19,6 +21,7 @@
   import Unlock from 'lucide-svelte/icons/unlock'
 
   import type { ViewportController } from '../canvas/viewport.svelte'
+  import Tooltip from '../components/Tooltip.svelte'
   import Switch from '../components/Switch.svelte'
   import type { ReferenceController } from '../reference/controller.svelte'
   import type { ToolController } from '../tools/controller.svelte'
@@ -89,6 +92,23 @@
     ),
   )
 
+  const groups = [
+    { label: 'Edit', ids: ['select', 'measure', 'guide', 'offset'] },
+    { label: 'Draw', ids: ['line', 'arc', 'bezier'] },
+    { label: 'Shapes', ids: ['rectangle', 'circle', 'polygon', 'border'] },
+    { label: 'Glass', ids: ['pieces', 'paint', 'bar'] },
+  ]
+  const grouped = $derived(
+    groups.map((group) => ({
+      ...group,
+      items: group.ids.flatMap((id) =>
+        visibleTools.filter((t) => (t.kind === 'draw' ? t.id : t.kind) === id),
+      ),
+    })),
+  )
+  const variants = ['arc', 'circle', 'polygon', 'guide', 'offset']
+  const offsetActive = $derived(tools?.activeId === 'offset' || tools?.activeId === 'inset')
+
   function pick(tool: ToolItem): void {
     if (tool.kind === 'draw') {
       paint?.setMode('off')
@@ -114,6 +134,8 @@
     endpoint: 'Endpoint',
     intersection: 'Intersection',
     midpoint: 'Midpoint',
+    center: 'Centre',
+    quadrant: 'Quadrant',
     'on-curve': 'On curve',
     grid: 'Grid',
     angle: 'Angle',
@@ -175,26 +197,115 @@
     {#if part !== 'trace'}
       <!-- ── Tools ── -->
       <section class="block">
-        <span class="eyebrow">Tools</span>
-        <div class="tool-grid" role="toolbar" aria-label="Tools">
-          {#each visibleTools as tool (tool.kind + tool.label)}
-            {@const Icon = tool.icon}
-            {@const isActive = active === tool}
-            {@const name = tool.key ? `${tool.label} (${tool.key})` : tool.label}
-            <button
-              class="tool"
-              class:active={isActive}
-              aria-pressed={isActive}
-              aria-label={name}
-              title={name}
-              onclick={() => pick(tool)}
-            >
-              <Icon size={17} strokeWidth={1.7} />
-              {#if tool.key}<span class="key" aria-hidden="true">{tool.key}</span>{/if}
-            </button>
+        <div class="palette" role="toolbar" aria-label="Tools">
+          {#each grouped as group (group.label)}
+            {#if group.items.length}
+              <div class="tool-grid" role="group" aria-label={group.label}>
+                <span class="group-label">{group.label}</span>
+                {#each group.items as tool (tool.kind + tool.label)}
+                  {@const Icon = tool.icon}
+                  {@const isActive = active === tool}
+                  {@const name = tool.key ? `${tool.label} (${tool.key})` : tool.label}
+                  {@const multi = variants.includes(tool.id)}
+                  <Tooltip label={multi ? name + ' · More options below' : name}>
+                    <button
+                      class="tool"
+                      class:active={isActive}
+                      aria-pressed={isActive}
+                      aria-label={name}
+                      onclick={() => pick(tool)}
+                    >
+                      <Icon size={17} strokeWidth={1.7} />
+                      {#if multi}<span class="variant-mark" aria-hidden="true"
+                          ><ChevronDown size={10} /></span
+                        >{/if}
+                      {#if tool.key}<span class="key" aria-hidden="true">{tool.key}</span>{/if}
+                    </button>
+                  </Tooltip>
+                {/each}
+              </div>
+            {/if}
           {/each}
         </div>
-        {#if tools?.activeId === 'guide'}
+        <div class="block-head">
+          <strong class="row-label"
+            >{active.id === 'polygon' ? 'Polygon sides' : active.label}</strong
+          >
+          {#if variants.includes(active.id)}<span class="meta">{active.key} · cycle options</span
+            >{/if}
+        </div>
+        {#if offsetActive && tools}
+          <div class="chips" role="group" aria-label="Offset selection">
+            {#each OFFSET_MODES as mode (mode)}
+              {@const on = tools.activeId === 'offset' && tools.offsetMode === mode}
+              <button
+                class="chip"
+                class:on
+                aria-pressed={on}
+                onclick={() => tools?.chooseOffset(mode)}>{mode}</button
+              >
+            {/each}
+            <button
+              class="chip"
+              class:on={tools.activeId === 'inset'}
+              aria-pressed={tools.activeId === 'inset'}
+              onclick={() => tools?.activate('inset')}>Panel inset</button
+            >
+          </div>
+        {/if}
+        {#if tools?.activeId === 'circle' || tools?.activeId === 'polygon'}
+          {@const circle = tools.activeId === 'circle'}
+          <div
+            class="chips"
+            role="group"
+            aria-label={circle ? 'Circle construction' : 'Polygon sides'}
+          >
+            {#each circle ? ['Circle', 'Ellipse'] : POLYGON_SIDES as mode, index (mode)}
+              {@const on = tools.variantIndex === index}
+              <button
+                class="chip"
+                class:on
+                aria-pressed={on}
+                disabled={tools.active}
+                onclick={() => tools?.chooseVariant(index)}>{mode}</button
+              >
+            {/each}
+          </div>
+        {/if}
+        {#if tools?.activeId === 'inset' && tools.insetPlan}
+          <label class="readout">
+            <span class="row-label">Inset</span>
+            <span class="field">
+              <input
+                aria-label="Inset distance"
+                type="number"
+                step="any"
+                min="0"
+                value={tools.insetMm === undefined ? '' : showMm(tools.insetMm)}
+                oninput={(e) => {
+                  if (tools)
+                    tools.insetMm =
+                      e.currentTarget.value === ''
+                        ? undefined
+                        : toMillimetres(e.currentTarget.valueAsNumber, viewport.unit)
+                }}
+              />
+              <span class="unit">{viewport.unit}</span>
+            </span>
+          </label>
+          {#if tools.insetPlan.error}
+            <span class="hint" role="status">{tools.insetPlan.error}</span>
+          {:else if tools.insetPlan.clearMm !== undefined}
+            <span class="hint"
+              >Minimum visible glass ≈ {formatLength(tools.insetPlan.clearMm, viewport.unit)}</span
+            >
+          {/if}
+          <button
+            class="ghost"
+            disabled={!tools.insetPlan.drafts.length}
+            onclick={() => tools?.addInset()}>Add inset</button
+          >
+        {:else if tools?.activeId === 'guide'}
           <div class="chips" role="group" aria-label="Guide construction">
             {#each GUIDE_MODES as mode, index (mode)}
               <button
@@ -226,13 +337,18 @@
           </div>
         {/if}
         <span class="hint" data-testid="tool-hint"
-          >{tools?.activeId === 'guide' && tools.guideHint
-            ? tools.guideHint
-            : tools?.activeId === 'arc' && tools.centerArc
-              ? 'Click centre, start, then end direction. The start sets the radius.'
-              : active.hint}</span
+          >{tools?.activeId === 'offset'
+            ? tools.offsetHint
+            : tools?.activeId === 'inset'
+              ? 'Add a rectangular lead ring measured from the outer border or panel frame, centre to centre.'
+              : tools?.activeId === 'circle' && tools.variantIndex === 1
+                ? 'Click the centre, then set both radii. Hold Shift for a circle.'
+                : tools?.activeId === 'guide' && tools.guideHint
+                  ? tools.guideHint
+                  : tools?.activeId === 'arc' && tools.centerArc
+                    ? 'Click centre, start, then end direction. The start sets the radius.'
+                    : active.hint}</span
         >
-        {@render guidance?.()}
       </section>
 
       <!-- ── Snapping ── -->
@@ -367,6 +483,7 @@
           <span class="hint">Coming with F-052</span>
         {/if}
       </section>
+      {#if guidance}<div class="guidance">{@render guidance()}</div>{/if}
     {/if}
     {#if part !== 'draw'}
       <!-- ── Tracing ── -->
@@ -526,14 +643,39 @@
     color: var(--ruby-600);
   }
 
-  /* One 4-column grid reads as a single palette, and fits the whole tool set without scrolling. */
+  .palette {
+    display: grid;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+  }
   .tool-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: 46px repeat(4, minmax(0, 1fr));
+    align-items: center;
     gap: 4px;
   }
-
+  .group-label {
+    font: 500 11px/1 var(--font-sans);
+    color: var(--text-muted);
+  }
+  .variant-mark {
+    position: absolute;
+    left: 1px;
+    bottom: 0;
+    opacity: 0.75;
+  }
+  .guidance:not(:empty) {
+    display: grid;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .guidance:empty {
+    display: none;
+  }
   .tool {
+    width: 100%;
     position: relative;
     height: 38px;
     display: flex;

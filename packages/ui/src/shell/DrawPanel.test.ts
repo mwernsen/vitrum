@@ -326,3 +326,22 @@ describe('DrawPanel — live symmetry (F-052)', () => {
     expect(screen.getByText(/bake it, then switch mode/i)).toBeInTheDocument()
   })
 })
+
+it('groups tools and exposes circle and polygon variants without shortcuts', async () => {
+  const user = userEvent.setup()
+  const { viewport, tools } = setup()
+  render(DrawPanel, { viewport, tools })
+  const circle = screen.getByRole('button', { name: 'Circle (C)' })
+  expect(screen.getByRole('group', { name: 'Shapes' })).toContainElement(circle)
+  expect(screen.getByRole('group', { name: 'Edit' })).toContainElement(
+    screen.getByRole('button', { name: 'Offset (O)' }),
+  )
+  await user.click(circle)
+  await user.click(screen.getByRole('button', { name: 'Ellipse' }))
+  expect(tools.hint).toBe('ellipse')
+  tools.handleKeyDown(new KeyboardEvent('keydown', { key: 'c' }))
+  expect(tools.hint).toBe('circle')
+  await user.click(screen.getByRole('button', { name: 'Polygon (P)' }))
+  await user.click(screen.getByRole('button', { name: '8' }))
+  expect(tools.hint).toBe('8-gon')
+})

@@ -1,5 +1,7 @@
 import type { ToolId } from '@vitrum/core'
 import Circle from 'lucide-svelte/icons/circle'
+import Copy from 'lucide-svelte/icons/copy'
+import MoveHorizontal from 'lucide-svelte/icons/move-horizontal'
 import Minus from 'lucide-svelte/icons/minus'
 import MousePointer2 from 'lucide-svelte/icons/mouse-pointer-2'
 import PaintBucket from 'lucide-svelte/icons/paint-bucket'
@@ -75,7 +77,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Rectangle',
     key: 'R',
     icon: Square,
-    hint: 'Drag a rectangle. Hold shift for a square.',
+    hint: 'Click opposite corners. Hold shift for a square.',
   },
   {
     id: 'circle',
@@ -83,7 +85,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Circle',
     key: 'C',
     icon: Circle,
-    hint: 'Drag from the centre.',
+    hint: 'Click the centre, then the rim.',
   },
   {
     id: 'polygon',
@@ -91,7 +93,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Polygon',
     key: 'P',
     icon: Triangle,
-    hint: 'Regular polygon — scroll to change the side count.',
+    hint: 'Choose the sides, then click the centre and a vertex.',
   },
   {
     id: 'border',
@@ -100,6 +102,22 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     key: '',
     icon: SquareDashed,
     hint: 'Draws the outer came the panel sits in.',
+  },
+  {
+    id: 'offset',
+    kind: 'draw',
+    label: 'Offset',
+    key: 'O',
+    icon: Copy,
+    hint: 'Pick an edge, then move to either side. Click to place or type a distance and press Enter.',
+  },
+  {
+    id: 'measure',
+    kind: 'draw',
+    label: 'Measure',
+    key: 'M',
+    icon: MoveHorizontal,
+    hint: 'Click two points to measure. Hold Shift to lock the angle, X or Y to lock an axis. Esc clears.',
   },
   {
     id: 'guide',
@@ -152,5 +170,7 @@ export function activeTool(state: ActiveToolState): ToolItem {
   if (state.paintMode === 'paint') return find('paint')!
   if (state.paintMode === 'select') return find('pieces')!
   if (state.barMode === 'draw') return find('bar')!
-  return find('draw', state.toolId ?? 'select') ?? TOOL_ITEMS[0]!
+  return (
+    find('draw', state.toolId === 'inset' ? 'offset' : (state.toolId ?? 'select')) ?? TOOL_ITEMS[0]!
+  )
 }

@@ -191,6 +191,8 @@ describe('ToolController drawing', () => {
       endpoint: false,
       intersection: false,
       midpoint: false,
+      center: false,
+      quadrant: false,
       'on-curve': true,
       grid: false,
       angle: false,
@@ -396,4 +398,96 @@ describe('ToolController command sink', () => {
     const restored = commands[0]!.invert(createEmptyProject()).apply(doc)
     expect(restored).toEqual(createEmptyProject())
   })
+})
+
+describe('precision tools', () => {
+  const mods = { shift: false, alt: false }
+  it('measures snapped points, freezes the second click and clears without commands', () => {
+    const { tools, commands, viewport } = setup()
+    const snap = new SnapController(viewport)
+    snap.toggles.grid = false
+    snap.toggles.angle = false
+    tools.resolver = snap.resolver
+    tools.activate('border')
+    tools.pointerDown(vec2(0, 0), mods)
+    tools.pointerDown(vec2(30, 40), mods)
+    snap.updateScene(Object.values(commands[0]!.apply(createEmptyProject()).segments))
+    tools.handleKeyDown(key('m'))
+    tools.pointerDown(vec2(1, 1), mods)
+    tools.pointerMove(vec2(29, 39), mods)
+    expect(tools.measurement).toBe('50.0 mm  ·  ΔX 30.0 mm  ·  ΔY 40.0 mm  ·  53.1°')
+    tools.pointerDown(vec2(29, 39), mods)
+    viewport.setUnit('in')
+    tools.pointerMove(vec2(100, 100), mods)
+    expect(tools.measurement).toContain('1.97 in')
+    tools.pointerDown(vec2(100, 100), mods)
+    expect(tools.measurement).toContain('0.00 in')
+    tools.handleKeyDown(key('Escape'))
+    expect(tools.measurement).toBeNull()
+    expect(tools.previewShapes).toEqual([])
+    expect(commands).toHaveLength(1)
+  })
+  it('keeps the border and adds a welded ring in one command, refusing duplicates', () => {
+    const { tools, project, commands } = setup()
+    tools.activate('border')
+    tools.pointerDown(vec2(0, 0), mods)
+    tools.pointerDown(vec2(200, 100), mods)
+    tools.activate('inset')
+    tools.insetMm = 50
+    expect(tools.previewShapes).toEqual([])
+    tools.addInset()
+    expect(commands).toHaveLength(1)
+    tools.insetMm = 15
+    expect(tools.previewShapes).toHaveLength(4)
+    tools.addInset()
+    expect(commands).toHaveLength(2)
+    expect(Object.keys(project().nodes)).toHaveLength(8)
+    expect(Object.values(project().segments).filter((s) => s.role === 'lead')).toHaveLength(4)
+    tools.activate('inset')
+    expect(tools.insetPlan?.error).toMatch(/overlaps/)
+    tools.handleKeyDown(key('Escape'))
+    expect(tools.activeId).toBe('select')
+  })
+})
+
+it('locks the measurement preview on Shift and releases without moving the pointer', () => {
+  const { tools } = setup()
+  const free = { shift: false, alt: false }
+  tools.activate('measure')
+  tools.pointerDown(vec2(0, 0), free)
+  tools.pointerMove(vec2(100, 30), free)
+  const before = tools.measurement
+  tools.handleKeyDown(key('Shift'))
+  expect(tools.measurement).toContain('ΔY 0.0 mm')
+  tools.handleKeyUp(key('Shift'))
+  expect(tools.measurement).toBe(before)
+  tools.pointerDown(vec2(100, 90), { ...free, shift: true })
+  expect(tools.measurement).toContain('45.0°')
+  tools.handleKeyUp(key('Shift'))
+  expect(tools.measurement).toContain('45.0°')
+  tools.pointerDown(vec2(200, 121), { ...free, shift: true })
+  expect(tools.previewShapes[1]).toEqual({ kind: 'point', at: vec2(200, 121) })
+})
+
+it('offsets from either side in display units and cancels without changing the source', () => {
+  const { tools, project, commands, viewport } = setup()
+  const mods = { shift: false, alt: false }
+  tools.activate('line')
+  tools.pointerDown(vec2(0, 0), mods)
+  tools.pointerDown(vec2(100, 0), mods)
+  tools.handleKeyDown(key('Enter'))
+  tools.handleKeyDown(key('o'))
+  tools.pointerDown(vec2(50, 1), mods)
+  tools.pointerMove(vec2(50, 10), mods)
+  expect(tools.offsetMm).toBeCloseTo(10)
+  tools.handleKeyDown(key('Escape'))
+  expect(commands).toHaveLength(1)
+  expect(tools.offsetPicked).toBe(false)
+  tools.pointerDown(vec2(50, 1), mods)
+  tools.pointerMove(vec2(50, -10), mods)
+  viewport.setUnit('in')
+  tools.handleKeyDown(key('1'))
+  tools.handleKeyDown(key('Enter'))
+  expect(commands).toHaveLength(2)
+  expect(Object.values(project().segments).map((s) => (s.geometry as Line).a.y)).toEqual([0, -25.4])
 })

@@ -13,7 +13,17 @@ import type { Arc, CubicBezier, Line, Vec2 } from '@vitrum/geometry'
 
 /** The tools a user can activate. `select` is the inert default (no drawing). */
 export type ToolId =
-  'line' | 'arc' | 'bezier' | 'rectangle' | 'circle' | 'polygon' | 'border' | 'guide'
+  | 'line'
+  | 'arc'
+  | 'bezier'
+  | 'rectangle'
+  | 'circle'
+  | 'polygon'
+  | 'border'
+  | 'guide'
+  | 'measure'
+  | 'inset'
+  | 'offset'
 
 /** The role a drawn segment carries (mirrors `@vitrum/model`'s `SegmentRole`). */
 export type DrawRole = 'lead' | 'construction' | 'border'
@@ -95,6 +105,7 @@ export type PreviewShape =
       readonly role: DrawRole
       /** A rubber-band span not yet placed — drawn fainter/dashed. */
       readonly ghost?: boolean
+      readonly highlight?: boolean
     }
   | { readonly kind: 'point'; readonly at: Vec2 }
 

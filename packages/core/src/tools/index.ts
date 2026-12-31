@@ -47,7 +47,18 @@ export {
   borderTool,
   circleTool,
   makeSpanTool,
+  POLYGON_SIDES,
   polygonTool,
   rectangleTool,
   type SpanState,
 } from './spantools'
+
+export {
+  OFFSET_MODES,
+  offsetDrafts,
+  offsetDistance,
+  pickOffsetPath,
+  type OffsetMode,
+} from './offset'
+export { planInset } from './inset'
+export { measureTool } from './measure'

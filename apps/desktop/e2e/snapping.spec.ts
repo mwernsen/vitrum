@@ -72,3 +72,118 @@ test('welds a second line to an existing endpoint via endpoint snap', async () =
   // Four endpoints, but two coincide exactly after the weld → three distinct nodes.
   await expect(palette.getByTestId('node-count')).toHaveText('Distinct nodes: 3')
 })
+
+test('measures without editing and adds an inset in one undo step', async () => {
+  const page = await app.firstWindow()
+  const canvas = page.getByRole('main', { name: 'Design canvas' })
+  const box = (await canvas.boundingBox())!
+  const click = (x: number, y: number) => page.mouse.click(box.x + x, box.y + y)
+  for (const name of ['Centre', 'Quadrant']) {
+    const chip = page.getByRole('button', { name, exact: true })
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
+    await chip.click()
+    await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  }
+  await page.keyboard.press('m')
+  await click(150, 150)
+  await click(350, 300)
+  const reading = page.getByLabel('Measurement', { exact: true })
+  await expect(reading).toContainText('ΔX')
+  await expect(page.getByLabel('Unsaved changes')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(reading).toHaveCount(0)
+  await page.getByRole('button', { name: 'Panel border', exact: true }).click()
+  await click(150, 150)
+  await click(410, 350)
+  await page.getByRole('button', { name: 'Offset (O)' }).click()
+  await page.getByRole('button', { name: 'Panel inset' }).click()
+  const distance = page.getByLabel('Inset distance')
+  await distance.fill('99999')
+  const add = page.getByRole('button', { name: 'Add inset' })
+  await expect(add).toBeDisabled()
+  await distance.fill('10')
+  await add.click()
+  const count = async (n: number) => {
+    await page.keyboard.press('Control+k')
+    await expect(page.getByTestId('segment-count')).toHaveText('Segments: ' + n)
+    await page.keyboard.press('Escape')
+  }
+  await count(8)
+  await page.keyboard.press('ControlOrMeta+z')
+  await count(4)
+})
+
+test('picks the centre and a quadrant of a circle while measuring', async () => {
+  const page = await app.firstWindow()
+  const box = (await page.getByRole('main', { name: 'Design canvas' }).boundingBox())!
+  const dock = page.getByRole('complementary', { name: 'Panel dock' })
+  await dock.getByRole('button', { name: 'Grid', exact: true }).click()
+  await page.getByRole('button', { name: 'Circle (C)' }).click()
+  const x = box.x + 250,
+    y = box.y + 200
+  await page.mouse.click(x, y)
+  await page.mouse.click(x + 80, y)
+  await page.getByRole('button', { name: 'Measure (M)' }).click()
+  const hit = page.getByLabel('Active snap')
+  await page.mouse.move(x + 2, y + 2)
+  await expect(hit).toHaveText('Centre')
+  await page.mouse.click(x + 2, y + 2)
+  await page.mouse.move(x + 2, y + 81)
+  await expect(hit).toHaveText('Quadrant')
+  await page.mouse.click(x + 2, y + 81)
+  await expect(page.getByLabel('Measurement', { exact: true })).toContainText('90.0°')
+})
+
+test('Shift locks a measurement while hovering and holds the result after release', async () => {
+  const page = await app.firstWindow()
+  const box = (await page.getByRole('main', { name: 'Design canvas' }).boundingBox())!
+  const dock = page.getByRole('complementary', { name: 'Panel dock' })
+  await dock.getByRole('button', { name: 'Grid', exact: true }).click()
+  await page.keyboard.press('m')
+  await page.mouse.click(box.x + 150, box.y + 150)
+  await page.mouse.move(box.x + 310, box.y + 190)
+  const reading = page.getByLabel('Measurement', { exact: true })
+  await expect(reading).toContainText('14.0°')
+  await page.keyboard.down('Shift')
+  await expect(reading).toContainText('ΔY 0.0 mm')
+  await page.mouse.click(box.x + 310, box.y + 190)
+  await page.keyboard.up('Shift')
+  await expect(reading).toContainText('ΔY 0.0 mm')
+})
+
+test('offsets an internal rectangle as a connected chain with typed distance', async () => {
+  const page = await app.firstWindow()
+  const box = (await page.getByRole('main', { name: 'Design canvas' }).boundingBox())!
+  const dock = page.getByRole('complementary', { name: 'Panel dock' })
+  await dock.getByRole('button', { name: 'Grid', exact: true }).click()
+  await page.keyboard.press('r')
+  await page.mouse.click(box.x + 150, box.y + 150)
+  await page.mouse.click(box.x + 410, box.y + 340)
+  await page.keyboard.press('o')
+  await expect(dock.getByRole('button', { name: 'Connected', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.mouse.click(box.x + 250, box.y + 150)
+  await page.mouse.move(box.x + 250, box.y + 180)
+  await expect(page.getByLabel('Offset distance')).toBeVisible()
+  await expect(dock.getByRole('button', { name: 'Choose glass' })).toHaveCount(0)
+  await page.keyboard.type('10')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByTestId('segment-count')).toHaveText('Segments: 8')
+  await expect(page.getByTestId('node-count')).toHaveText('Distinct nodes: 8')
+})
+
+test('shows tool names on hover and changes variants with buttons or shortcuts', async () => {
+  const page = await app.firstWindow()
+  const circle = page.getByRole('button', { name: 'Circle (C)' })
+  await circle.hover()
+  await expect(page.getByRole('tooltip', { name: /Circle \(C\)/ })).toBeVisible()
+  await circle.click()
+  const ellipse = page.getByRole('button', { name: 'Ellipse', exact: true })
+  await ellipse.click()
+  await expect(ellipse).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('c')
+  await expect(ellipse).toHaveAttribute('aria-pressed', 'false')
+})

@@ -39,6 +39,8 @@
     endpoint: 'Endpoint',
     intersection: 'Intersection',
     midpoint: 'Midpoint',
+    center: 'Centre',
+    quadrant: 'Quadrant',
     'on-curve': 'On curve',
     grid: 'Grid',
     angle: 'Angle',

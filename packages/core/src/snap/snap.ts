@@ -3,6 +3,7 @@ import {
   add,
   arcEnd,
   arcStart,
+  arcSweep,
   bboxOf,
   closestPoint,
   distance,
@@ -34,6 +35,8 @@ export interface SnapTarget {
 /** Targets plus the spatial index built over their bounding boxes. */
 export interface SnapScene {
   readonly targets: readonly SnapTarget[]
+  readonly circular: readonly (SnapHit & { kind: 'center' | 'quadrant' })[]
+  readonly pointIndex: GridIndex
   readonly index: GridIndex
 }
 
@@ -43,7 +46,25 @@ export function buildSnapScene(targets: readonly SnapTarget[], cellSize?: number
     targets.map((t) => bboxOf(t.geometry)),
     cellSize,
   )
-  return { targets, index }
+  // A short arc's centre can be far outside its bounds. Index discrete snaps separately.
+  const circular: (SnapHit & { kind: 'center' | 'quadrant' })[] = []
+  for (const { geometry: a } of targets) {
+    if (a.kind !== 'arc') continue
+    circular.push({ kind: 'center', world: a.center })
+    const turn = 2 * Math.PI
+    const directions = [vec2(1, 0), vec2(0, 1), vec2(-1, 0), vec2(0, -1)]
+    directions.forEach((dir, i) => {
+      const delta = ((i * Math.PI) / 2 - a.startAngle) * (a.ccw ? 1 : -1)
+      const sweep = ((delta % turn) + turn) % turn
+      if (sweep <= arcSweep(a) + 1e-12 || turn - sweep < 1e-12)
+        circular.push({ kind: 'quadrant', world: add(a.center, scale(dir, a.radius)) })
+    })
+  }
+  const pointIndex = GridIndex.build(
+    circular.map(({ world }) => ({ min: world, max: world })),
+    index.cellSize,
+  )
+  return { targets, index, circular, pointIndex }
 }
 
 export interface SnapQuery {
@@ -72,7 +93,7 @@ const ANGLE_STEP = Math.PI / 4 // 0 / 45 / 90 … construction angles
 
 /**
  * Resolve the winning snap for `query` against `scene`, or `null` for none. Walks the snap
- * kinds in priority order (endpoint → intersection → midpoint → on-curve → grid → angle);
+ * kinds in priority order (endpoint → intersection → midpoint → center → quadrant → on-curve → grid → angle);
  * the first kind with a candidate inside the radius wins, nearest-within-kind (FR-2).
  */
 export function resolveSnap(scene: SnapScene, query: SnapQuery): SnapHit | null {
@@ -106,6 +127,24 @@ export function resolveSnap(scene: SnapScene, query: SnapQuery): SnapHit | null 
   if (toggles.midpoint) {
     const hit = nearestMidpoint(candidates, world, r2)
     if (hit) return hit
+  }
+  if (scene.circular.length && (toggles.center || toggles.quadrant)) {
+    const nearby = scene.pointIndex.query(window)
+    for (const kind of ['center', 'quadrant'] as const) {
+      if (!toggles[kind]) continue
+      let best: SnapHit | null = null
+      let bestD = Infinity
+      for (const i of nearby) {
+        const point = scene.circular[i]!
+        if (point.kind !== kind) continue
+        const d = distanceSq(point.world, world)
+        if (d <= r2 && d < bestD) {
+          best = point
+          bestD = d
+        }
+      }
+      if (best) return best
+    }
   }
   if (!query.ray && toggles['on-curve']) {
     const hit = nearestOnCurve(candidates, world, r2)

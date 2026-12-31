@@ -1,4 +1,4 @@
-import { line, vec2 } from '@vitrum/geometry'
+import { arc, line, vec2 } from '@vitrum/geometry'
 import { describe, expect, it } from 'vitest'
 
 import { buildSnapScene, curveEndpoints, resolveSnap, type SnapScene } from './snap'
@@ -259,4 +259,25 @@ describe('resolveSnap — priority under a constraint', () => {
     expect(hit?.kind).toBe('endpoint')
     expect(hit?.world).toEqual(vec2(140, 10))
   })
+})
+
+it('indexes a remote arc centre and only quadrants within the clockwise sweep', () => {
+  const s = buildSnapScene(
+    [{ geometry: arc(vec2(10, 20), 100, Math.PI / 4, -Math.PI / 4, false) }],
+    5,
+  )
+  const hit = (x: number, y: number, ...kinds: SnapKind[]) =>
+    resolveSnap(s, { ...base, world: vec2(x, y), settings: only(...kinds) })
+  expect(hit(11, 20, 'center')).toEqual({ kind: 'center', world: vec2(10, 20) })
+  expect(hit(11, 20, 'quadrant')).toBeNull()
+  expect(hit(109, 20, 'quadrant')).toEqual({ kind: 'quadrant', world: vec2(110, 20) })
+  expect(hit(10, 120, 'quadrant')).toBeNull()
+})
+it('includes all four quadrants of a full circle', () => {
+  const s = buildSnapScene([{ geometry: arc(vec2(0, 0), 20, 0, 2 * Math.PI, true) }])
+  for (const world of [vec2(20, 0), vec2(-20, 0), vec2(0, 20), vec2(0, -20)])
+    expect(resolveSnap(s, { ...base, world, settings: only('quadrant') })).toEqual({
+      kind: 'quadrant',
+      world,
+    })
 })

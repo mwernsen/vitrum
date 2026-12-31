@@ -173,6 +173,10 @@
   // controller is present (isolation tests) commits are simply dropped.
   const tools = new ToolController({
     viewport,
+    getFrame: () => panelSnapTargets,
+    getPieces: () => pieces,
+    getTechnique: () => controller?.doc.technique,
+    hasSymmetry: () => symmetry.active,
     execute: (command) => controller?.execute(command),
     getSegments: () => (controller ? Object.values(controller.doc.segments) : []),
     getNodes: () => (controller ? controller.doc.nodes : {}),
@@ -197,7 +201,9 @@
   // Snap in the sector the cursor is in, then fold the winner into the source sector (Decision §1 /
   // FR-5): a click anywhere authors geometry in the source, which then replicates live, but the
   // angles and geometry it snaps to are the ones under the cursor. No tool contract changes.
-  tools.resolver = symmetry.sectorResolver(snap.resolver)
+  const sectorSnap = symmetry.sectorResolver(snap.resolver)
+  tools.resolver = (world, ctx) =>
+    ctx.toolId === 'measure' ? snap.resolver(world, ctx) : sectorSnap(world, ctx)
 
   // Selection + editing (F-013). Selection lives outside the document; the edit controller
   // drives the inert `select` tool (click/marquee, node & handle drag, transforms).
@@ -274,7 +280,9 @@
   // into the replica sectors, so drawing shows the full symmetric result live (F-052 UX).
   const symmetryDomain = $derived(symmetry.active ? symmetry.sourceDomain : null)
   const previewReplicaShapes = $derived(
-    symmetry.active ? symmetry.previewReplicas(tools.previewShapes) : [],
+    tools.activeId !== 'measure' && symmetry.active
+      ? symmetry.previewReplicas(tools.previewShapes)
+      : [],
   )
 
   /** A guide radius (mm) big enough to span the framed content from the symmetry center. */
@@ -317,13 +325,6 @@
     viewport.centerOn(gap.at)
     gapIndex = (gapIndex + 1) % gaps.length
   }
-  function chooseGlass() {
-    tools.deactivate()
-    reinforce.setMode('off')
-    paint.setMode('paint')
-    dockSection = 'glass'
-  }
-
   // Glass assignment (F-023). The document stores only what the user painted; this controller
   // resolves each piece's effective glass (direct, or inherited across splits/merges via the
   // detector lineage). It also owns the "selected glass" the paint tool assigns.
@@ -1409,7 +1410,6 @@
         >↷ Right 45°</button
       >
     </div>
-    <button class="breakdown" onclick={() => openSection('glass')}>Choose glass</button>
   {/if}
 {/snippet}
 
@@ -1531,7 +1531,7 @@
       attentionCount={drc.summary.attention}
     />
     {#snippet guidance()}
-      {#if viewMode === 'design' && controller && !controller.readOnly}
+      {#if viewMode === 'design' && controller && !controller.readOnly && (gaps.length || (!pieces.length && !segments.length))}
         <div class="first-step" aria-live="polite">
           {#if gaps.length}
             <span
@@ -1539,19 +1539,11 @@
               mark gaps.</span
             >
             <button onclick={locateGap}>Show open ends · {gaps.length}</button>
-          {:else if !pieces.length && !segments.length}
+          {:else}
             <span
-              >Start with a closed outline. Press R and drag a rectangle, then draw a line across
-              it.</span
+              >Start with a closed outline. Press R and click opposite corners, then draw a line
+              across it.</span
             >
-          {:else if unassignedCount}
-            <span
-              >{pieces.length === 1
-                ? 'First piece closed.'
-                : unassignedCount + ' of ' + pieces.length + ' pieces need glass.'} Pick a swatch, then
-              click inside a piece.</span
-            >
-            <button onclick={chooseGlass}>Choose glass</button>
           {/if}
         </div>
       {/if}

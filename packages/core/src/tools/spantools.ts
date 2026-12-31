@@ -148,7 +148,7 @@ export const rectangleTool: ToolDef<SpanState> = makeSpanTool({
     rectangleDrafts(start, shift ? squareOff(start, end) : end, 'lead'),
 })
 
-const POLYGON_SIDES = ['3', '4', '5', '6', '8', '12'] as const
+export const POLYGON_SIDES = ['3', '4', '5', '6', '8', '12'] as const
 
 export const polygonTool: ToolDef<SpanState> = makeSpanTool({
   id: 'polygon',

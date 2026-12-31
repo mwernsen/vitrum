@@ -1047,8 +1047,12 @@ export function drawToolPreview(
 
   for (const shape of shapes) {
     if (shape.kind === 'segment') {
-      ctx.strokeStyle = shape.ghost ? palette.cursor : palette.content
-      ctx.lineWidth = shape.role === 'border' ? 2 : 1.25
+      ctx.strokeStyle = shape.highlight
+        ? palette.snap
+        : shape.ghost
+          ? palette.cursor
+          : palette.content
+      ctx.lineWidth = shape.highlight ? 3 : shape.role === 'border' ? 2 : 1.25
       ctx.setLineDash(shape.ghost ? [5, 4] : [])
       const points = segmentToWorldPoints(shape.geometry)
       ctx.beginPath()
@@ -1077,6 +1081,8 @@ const SNAP_LABELS: Record<SnapKind, string> = {
   endpoint: 'endpoint',
   intersection: 'intersection',
   midpoint: 'midpoint',
+  center: 'centre',
+  quadrant: 'quadrant',
   'on-curve': 'on curve',
   grid: 'grid',
   angle: 'angle',
@@ -1140,6 +1146,18 @@ export function drawSnapMarker(
       ctx.moveTo(s.x, s.y - g)
       ctx.lineTo(s.x + g, s.y + g)
       ctx.lineTo(s.x - g, s.y + g)
+      ctx.closePath()
+      break
+    case 'center':
+      ctx.arc(s.x, s.y, g, 0, Math.PI * 2)
+      ctx.moveTo(s.x - 2, s.y)
+      ctx.lineTo(s.x + 2, s.y)
+      ctx.moveTo(s.x, s.y - 2)
+      ctx.lineTo(s.x, s.y + 2)
+      break
+    case 'quadrant':
+      ctx.arc(s.x, s.y, g, 0, Math.PI * 1.5)
+      ctx.lineTo(s.x, s.y)
       ctx.closePath()
       break
     case 'on-curve':

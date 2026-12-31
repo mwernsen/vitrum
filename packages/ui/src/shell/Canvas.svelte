@@ -773,7 +773,7 @@
       imageDrag.controller.previewMove(screenToWorld(viewport.transform, point))
       return
     }
-    if (!drawing()) snap?.clear()
+    if (!drawing() || tools?.activeId === 'offset' || tools?.activeId === 'inset') snap?.clear()
     if (placingBar()) {
       reinforce!.pointerMove(point)
     } else if (painting()) {
@@ -913,7 +913,7 @@
         if (
           tools.activeId !== 'select' &&
           event.key.length === 1 &&
-          /^[lacbrpg]$/i.test(event.key)
+          /^[lacbrpgmo]$/i.test(event.key)
         ) {
           onDrawShortcut?.()
           stackEl.focus({ preventScroll: true })
@@ -1062,6 +1062,12 @@
           <Camera size={16} strokeWidth={1.8} />
           <span>Capture</span>
         </button>
+      {/if}
+      {#if tools?.offsetReadout && !tools.numericBuffer && !readOnlyView()}
+        <output class="numeric" aria-label="Offset distance">{tools.offsetReadout}</output>
+      {/if}
+      {#if tools?.measurement && !readOnlyView()}
+        <output class="numeric" aria-label="Measurement">{tools.measurement}</output>
       {/if}
       {#if tools && (tools.numericBuffer !== '' || tools.hint)}
         <div class="numeric" aria-label="Tool entry">
