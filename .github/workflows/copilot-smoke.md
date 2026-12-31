@@ -9,7 +9,7 @@ permissions:
   copilot-requests: none
 engine:
   id: copilot
-  model: router
+model-routing: false
 safe-outputs:
   threat-detection:
     report-as-issue: false
