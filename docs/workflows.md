@@ -15,6 +15,8 @@ flowchart TD
   G --> H["Draft PR"]
   H -->|Implementation succeeds| I["Agent / Review draft PR"]
   I --> J["Review comment"]
+  H --> M["Triage / Classify PR"]
+  M --> L
   H --> K["CI / Verify changes"]
   K --> L["Human review and merge decision"]
   J --> L
@@ -32,6 +34,18 @@ Discovery compares the editor with live and saved-file MCP tools. It opens up to
 
 **Retry** a failed implementation after checking for an existing PR by removing and reapplying `agent:implement`. To repeat only the review, run **Agent / Review draft PR** on `main` with the PR number. GitHub may require a maintainer to authorize CI on a bot PR. Inspect the diff first. Agents never approve or merge.
 
+## PR risk
+
+**Triage / Classify PR** labels open PRs targeting `main` on opening, reopening, new commits, retargeting or marking ready. It also checks drafts after automated implementation. Run it manually by PR number to refresh a label. The Actions summary records the revision and reasons.
+
+| Label         | Rule                                                                                              | Suggested review                                 |
+| ------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `risk:high`   | Sensitive paths, incomplete file list, over 20 files or over 500 lines added and deleted combined | Ask a maintainer familiar with the affected area |
+| `risk:low`    | Only additions or edits to Markdown in `docs/`, README or ROADMAP, up to 5 files and 100 lines    | Quick editorial check                            |
+| `risk:medium` | Everything else                                                                                   | Standard code review                             |
+
+High risk takes precedence. [The rules](../.github/workflows/classify.yml) check both sides of renames, including automation, MCP, desktop privileges, model, geometry and dependency files. The classifier reads GitHub metadata without running PR code or using Copilot. Labels are advisory and editable. Never use a missing label as clearance to merge.
+
 ## Other workflows
 
 | Workflow                        | When it runs                                                            | Result                                                          |
@@ -44,6 +58,6 @@ Discovery compares the editor with live and saved-file MCP tools. It opens up to
 
 ## Maintaining the agents
 
-Edit the [workflow Markdown](../.github/workflows), run `gh aw compile`, and commit the generated `.lock.yml` files alongside it. Keep the review's `workflow_run` name in sync with the implementation workflow.
+Edit the [workflow Markdown](../.github/workflows), run `gh aw compile`, and commit the generated `.lock.yml` files alongside it. Keep the review and classifier's `workflow_run` name in sync with the implementation workflow.
 
 The repository uses the `COPILOT_GITHUB_TOKEN` Actions secret and allows Actions to create pull requests. For usage estimates, add the agent and threat detection credits for each run, including retries.
