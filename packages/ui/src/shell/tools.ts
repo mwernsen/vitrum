@@ -19,7 +19,7 @@ import Wrench from 'lucide-svelte/icons/wrench'
  * paint and piece-select (F-023) on the paint controller; bars (F-032) on the reinforcement
  * controller. They are mutually exclusive, so the palette lights exactly one entry.
  */
-export type ToolKind = 'draw' | 'paint' | 'pieces' | 'bar'
+export type ToolKind = 'dimension' | 'draw' | 'paint' | 'pieces' | 'bar'
 
 export interface ToolItem {
   /** The tool-controller id, for `kind: 'draw'` entries only. */
@@ -46,6 +46,14 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     key: 'Esc',
     icon: MousePointer2,
     hint: 'Click a point or edge. Shift-click to add a reference. Drag to marquee-select.',
+  },
+  {
+    id: 'select',
+    kind: 'dimension',
+    label: 'Dimension',
+    key: 'D',
+    icon: MoveHorizontal,
+    hint: 'Click a line for length, a circle for diameter, an arc for radius or two points for distance.',
   },
   {
     id: 'line',

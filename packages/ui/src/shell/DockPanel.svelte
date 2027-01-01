@@ -3,6 +3,7 @@
 
   import type { ViewportController } from '../canvas/viewport.svelte'
   import type { ReferenceController } from '../reference/controller.svelte'
+  import type { EditController } from '../tools/edit.svelte'
   import type { ToolController } from '../tools/controller.svelte'
   import type { PaintController } from '../tools/paint.svelte'
   import type { ReinforcementController } from '../tools/reinforcement.svelte'
@@ -22,6 +23,7 @@
     meta?: string
     viewport: ViewportController
     /** Drawing tools (F-011), for the Draw section's palette. */
+    edit?: EditController
     tools?: ToolController
     /** Paint / piece-select (F-023). */
     paint?: PaintController
@@ -64,6 +66,7 @@
     section,
     meta = '',
     viewport,
+    edit,
     tools,
     paint,
     reinforce,
@@ -113,6 +116,7 @@
         part={section}
         {guidance}
         {viewport}
+        {edit}
         {tools}
         {paint}
         {reinforce}

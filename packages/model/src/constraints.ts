@@ -4,7 +4,12 @@ import type { Command } from './commands'
 import { setGeometryEndpoint } from './nodes'
 import type { Project, Segment, NodeId } from './types'
 
+import { drivingKey, validDrivingRule, type DrivingRule } from './dimensions'
+import { solveDriving } from './solveDriving'
+import { ConstraintConflict } from './constraintConflict'
+export { ConstraintConflict }
 export type Constraint =
+  | DrivingRule
   | {
       readonly kind: 'relation'
       readonly relation: 'coincident' | 'horizontal' | 'vertical'
@@ -16,9 +21,8 @@ export type Constraint =
   | { readonly kind: 'horizontal' | 'vertical'; readonly segment: string }
   | { readonly kind: 'midpoint'; readonly node: NodeId; readonly a: NodeId; readonly b: NodeId }
 
-export class ConstraintConflict extends Error {}
-
 export function constraintKey(rule: Constraint): string {
+  if (rule.kind === 'dimension' || rule.kind === 'alignment') return drivingKey(rule)
   if (rule.kind === 'pin') return 'pin:' + pointKey(rule.point)
   if (rule.kind === 'relation')
     return (
@@ -76,6 +80,9 @@ export function midpointCandidate(doc: Project, node: string): Constraint | null
 
 function referencesExist(doc: Project, rule: Constraint): boolean {
   switch (rule.kind) {
+    case 'dimension':
+    case 'alignment':
+      return validDrivingRule(doc, rule)
     case 'pin':
       return (
         !!pointPosition(doc, rule.point) &&
@@ -136,6 +143,11 @@ export function validateConstraints(doc: Project): void {
       if (Math.abs(doc.nodes[a]!.pos[axis] - doc.nodes[b]!.pos[axis]) > EPS)
         throw new Error('Invalid axis constraint')
     }
+  }
+  if (
+    Object.values(doc.constraints).some((r) => r.kind === 'dimension' || r.kind === 'alignment')
+  ) {
+    solveDriving(doc, doc, true)
   }
 }
 
@@ -272,7 +284,23 @@ export function solveConstraints(before: Project, doc: Project): Project {
   if (!entries.length) return doc
   // Editing a neighbouring segment can otherwise silently demote an arc to cubics.
   for (const [, r] of entries) {
-    const refs = r.kind === 'relation' ? [r.point, r.target] : r.kind === 'pin' ? [r.point] : []
+    if (
+      r.kind === 'dimension' &&
+      'edge' in r &&
+      doc.segments[r.edge] &&
+      doc.segments[r.edge]!.geometry.kind !== 'arc'
+    )
+      throw new ConstraintConflict('Release the size dimension before converting this curve.')
+    const refs =
+      'from' in r
+        ? [r.from, r.to]
+        : 'ref' in r
+          ? [r.ref]
+          : r.kind === 'relation'
+            ? [r.point, r.target]
+            : r.kind === 'pin'
+              ? [r.point]
+              : []
     for (const ref of refs) {
       if (
         ref.kind === 'center' &&
@@ -308,6 +336,8 @@ export function solveConstraints(before: Project, doc: Project): Project {
         )
     }
   }
+  if (rules.some((r) => r.kind === 'dimension' || r.kind === 'alignment'))
+    return solveDriving(before, { ...doc, constraints })
   const xs = solveAxis(before, doc, rules, 'x'),
     ys = solveAxis(before, doc, rules, 'y')
   if (!xs.size && !ys.size) return constraints === doc.constraints ? doc : { ...doc, constraints }

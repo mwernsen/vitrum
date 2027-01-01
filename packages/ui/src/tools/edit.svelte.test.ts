@@ -208,7 +208,7 @@ it('offers midpoint for edge then centre, cycles coincident points and coalesces
   }
   click(25, 0)
   click(150, 80, true)
-  expect(edit.options.map((o) => o.label)).toEqual(['Midpoint'])
+  expect(edit.options.map((o) => o.label)).toEqual(['Midpoint', 'Point on line'])
   edit.constrain(edit.options[0]!.rule)
   const center = () => store.document.segments[segments[0]!.id]!.geometry
   expect(center()).toMatchObject({ center: vec2(50, 0) })
@@ -233,7 +233,12 @@ it('offers midpoint for edge then centre, cycles coincident points and coalesces
 it('offers two-point relations without treating two selected edges as a midpoint', () => {
   const { edit, selection, segments } = setup()
   selection.replace(segments.map((s) => s.id))
-  expect(edit.options).toEqual([])
+  expect(edit.options.map((o) => o.label)).toEqual([
+    'Parallel',
+    'Perpendicular',
+    'Collinear',
+    'Equal length',
+  ])
   edit.pointerDown(vec2(0, 0), mods)
   edit.pointerUp(vec2(0, 0), mods)
   expect(selection.selected.size).toBe(0)
@@ -355,4 +360,58 @@ it('preserves an adjacent arc when scaling a line at their stationary weld', () 
   edit.scaleBy(2)
   expect(store.document.segments[segments[1]!.id]!.geometry).toEqual(segments[1]!.geometry)
   expect(store.document.segments[segments[0]!.id]!.geometry).toEqual(line(pivot, vec2(260, 100)))
+})
+
+describe('constraint inspector', () => {
+  it('lists a shared relation once and distinguishes an edge length from its neighbour', () => {
+    const { edit, selection, segments, store } = setup()
+    const a = segments[0]!,
+      b = segments[1]!
+    selection.replace([a.id])
+    edit.saveDimension(edit.dimensionOptions[0]!.rule)
+    edit.constrain({ kind: 'alignment', mode: 'perpendicular', first: a.id, second: b.id })
+    edit.constrain({ kind: 'fixed', node: a.endpoints[1], at: vec2(100, 0) })
+    const labels = () => edit.selectedConstraints.map((row) => row.label)
+    expect(labels()).toEqual(['Length', 'Perpendicular', 'Fix'])
+    selection.replace([b.id])
+    expect(labels()).toEqual(['Perpendicular', 'Fix'])
+    selection.add([a.id])
+    expect(labels()).toEqual(['Length', 'Perpendicular', 'Fix'])
+    selection.pickPoint({ kind: 'node', id: a.endpoints[1] }, false)
+    expect(labels()).toEqual(['Length', 'Perpendicular', 'Fix'])
+    const row = edit.selectedConstraints[1]!
+    edit.inspectedId = row.id
+    expect(edit.inspected?.segments.map((s) => s.id)).toEqual([a.id, b.id])
+    expect(selection.points).toHaveLength(1)
+    edit.constrain(row.rule)
+    expect(edit.inspected).toBeUndefined()
+    store.undo()
+    expect(labels()).toEqual(['Length', 'Perpendicular', 'Fix'])
+  })
+  it('finds a midpoint rule from either object and ignores a separate point at the same position', () => {
+    const { edit, selection, segments, store } = setup()
+    const rail = segments[0]!
+    const [a, b] = rail.endpoints
+    const [curve, other] = weldSegments([
+      { geometry: arc(vec2(50, 0), 12, 0, Math.PI), role: 'lead' },
+      { geometry: cubic(vec2(50, 0), vec2(55, 30), vec2(70, 50), vec2(70, 80)), role: 'lead' },
+    ]).segments
+    store.execute(addSegments([curve!, other!]))
+    edit.constrain({
+      kind: 'relation',
+      relation: 'coincident',
+      point: { kind: 'center', id: curve!.id },
+      target: { kind: 'midpoint', a, b },
+    })
+    selection.replace([rail.id])
+    expect(edit.selectedConstraints[0]?.detail).toBe('Arc 1 centre · Line 1')
+    selection.replace([curve!.id])
+    expect(edit.selectedConstraints[0]?.segments.map((s) => s.id)).toEqual([curve!.id, rail.id])
+    selection.replace([other!.id])
+    expect(edit.selectedConstraints).toEqual([])
+    edit.constrain({ kind: 'fixed', node: other!.endpoints[0], at: vec2(50, 0) })
+    expect(edit.selectedConstraints.map((r) => r.label)).toEqual(['Fix'])
+    selection.clear()
+    expect(edit.allConstraints).toHaveLength(2)
+  })
 })

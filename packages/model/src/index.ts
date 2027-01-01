@@ -307,3 +307,15 @@ export {
   type MovablePoint,
   type SketchPoint,
 } from './sketchPoints'
+
+export {
+  edgeDimensions,
+  setDimension,
+  measuredValue,
+  dimensionPoints,
+  nodeRef,
+  drivingKey,
+  type Dimension,
+  type Alignment,
+  type DrivingRule,
+} from './dimensions'

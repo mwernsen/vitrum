@@ -379,6 +379,12 @@ export class ToolController {
     this.#bump()
   }
 
+  /** Keep completed polyline spans when moving straight into dimensioning. */
+  prepareDimension(): void {
+    if (this.activeId === 'line' && this.active) this.#dispatch({ type: 'enter' })
+    this.deactivate()
+  }
+
   /** Return to the inert select tool, cancelling any gesture. */
   deactivate(): void {
     this.#cancelGesture()

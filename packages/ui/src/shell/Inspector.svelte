@@ -10,9 +10,8 @@
     type Piece,
   } from '@vitrum/core'
   import type { Violation } from '@vitrum/drc'
-  import { curveLength, vec2 } from '@vitrum/geometry'
+  import { arcSweep, curveLength, vec2 } from '@vitrum/geometry'
   import {
-    constraintKey,
     pointKey,
     geometryEndpoints,
     setCameOverride,
@@ -36,6 +35,7 @@
 
   import type { LegendEntry } from './NumberingPanel.svelte'
   import { pointLabel } from '../tools/relations'
+  import ConstraintList from './ConstraintList.svelte'
   import PieceInspector from './PieceInspector.svelte'
   import type { ViewMode } from './viewmode'
 
@@ -51,6 +51,7 @@
     /** The active view — the inspector shows the context that view needs. */
     viewMode?: ViewMode
     /** Editing controller (F-013). */
+    readOnly?: boolean
     edit?: EditController
     /** Selection model (F-013). */
     selection?: SelectionController
@@ -94,6 +95,7 @@
     origin,
     unit,
     viewMode = 'design',
+    readOnly = false,
     edit,
     selection,
     paint,
@@ -180,6 +182,7 @@
           ? pointLabel(points[0]!.point)
           : points.length + ' points'
     if (segmentSelected && hasGuide) return single ? 'Guide' : `${selectedSegments.length} items`
+    if (circle) return 'Circle'
     if (segmentSelected) return single ? 'Segment' : `${selectedSegments.length} lines`
     return (
       {
@@ -224,6 +227,14 @@
   }
 
   const ends = $derived(single ? geometryEndpoints(single.geometry) : null)
+  const circle = $derived(
+    single?.geometry.kind === 'arc' && arcSweep(single.geometry) >= 2 * Math.PI - 1e-9
+      ? single.geometry
+      : null,
+  )
+  const drivenLength = $derived(
+    edit?.dimensionOptions.some((o) => o.enabled && o.rule.measure === 'distance'),
+  )
   const isLine = $derived(single?.geometry.kind === 'line')
   const lengthMm = $derived(single ? curveLength(single.geometry) : 0)
   const angleDeg = $derived.by(() => {
@@ -247,6 +258,11 @@
     if (!edit || !single || !ends) return
     const mm = toMm(text)
     if (mm === null || mm <= 0) return
+    const size = edit.dimensionOptions.find((o) => o.enabled && o.rule.measure === 'distance')
+    if (size) {
+      edit.saveDimension({ ...size.rule, value: mm })
+      return
+    }
     const a = ends[0]
     const rad = (angleDeg * Math.PI) / 180
     edit.setEndpoint(single.id, 1, vec2(a.x + Math.cos(rad) * mm, a.y + Math.sin(rad) * mm))
@@ -570,14 +586,7 @@
         {#if points.length === 1 && !selectedSegments.length}<p class="hint">
             Shift-click another point to align them, or a straight edge to use its midpoint.
           </p>{/if}
-        {#if edit.options.some((o) => o.enabled)}
-          <h3>Existing relations</h3>
-          {#each edit.options.filter((o) => o.enabled) as option (constraintKey(option.rule))}
-            <Button size="sm" variant="ghost" onclick={() => edit?.constrain(option.rule)}
-              >Remove {option.label}</Button
-            >
-          {/each}
-        {/if}
+        {#if viewMode === 'design'}<ConstraintList {edit} {unit} readonly={readOnly} />{/if}
       </div>
     {:else if segmentSelected && hasGuide}
       <div class="pad">
@@ -587,7 +596,24 @@
       </div>
     {:else if segmentSelected}
       <div class="pad">
-        {#if single && ends}
+        {#if circle}
+          <dl class="props">
+            <div>
+              <dt>Centre X</dt>
+              <dd>{formatLength(circle.center.x, unit)}</dd>
+            </div>
+            <div>
+              <dt>Centre Y</dt>
+              <dd>{formatLength(circle.center.y, unit)}</dd>
+            </div>
+            {#if !edit?.dimensionOptions.some((o) => o.enabled)}
+              <div>
+                <dt>Diameter</dt>
+                <dd>{formatLength(circle.radius * 2, unit)}</dd>
+              </div>
+            {/if}
+          </dl>
+        {:else if single && ends}
           <div class="fields">
             <div class="pair">
               <Input
@@ -619,7 +645,12 @@
             </div>
             {#if isLine}
               <div class="pair">
-                <Input size="sm" label="Length" value={show(lengthMm)} onchange={setLength} />
+                {#if !drivenLength}<Input
+                    size="sm"
+                    label="Length"
+                    value={show(lengthMm)}
+                    onchange={setLength}
+                  />{/if}
                 <Input
                   size="sm"
                   label="Angle"
@@ -651,15 +682,8 @@
           </dl>
         {/if}
 
-        {#if viewMode === 'design' && single && edit}
-          {#if single.geometry.kind === 'line'}<p class="hint">
-              Select an endpoint to fix it, or Shift-click a point to centre it on this edge.
-            </p>{/if}
-          {#each edit.options.filter((o) => o.enabled) as option (constraintKey(option.rule))}
-            <Button size="sm" variant="ghost" onclick={() => edit?.constrain(option.rule)}
-              >Remove {option.label}</Button
-            >
-          {/each}
+        {#if viewMode === 'design' && edit}
+          <ConstraintList {edit} {unit} readonly={readOnly} />
         {/if}
         {#if single && leadMode && doc && execute}
           <h3>Came</h3>
@@ -718,6 +742,7 @@
           </div>
         {/if}
 
+        {#if edit}<ConstraintList {edit} {unit} global readonly={readOnly} />{/if}
         {#if legend.length > 0}
           <section class="ruled">
             <span class="eyebrow">Glass in this panel</span>

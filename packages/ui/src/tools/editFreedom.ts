@@ -37,6 +37,7 @@ export function editFreedom(doc: Project, ids: readonly string[], point?: Movabl
     }
     const direction = axis === 'x' ? 'vertical' : 'horizontal'
     for (const r of rules) {
+      if (r.kind === 'dimension' || r.kind === 'alignment') continue
       if (r.kind === 'fixed') locked.add(pointKey(node(r.node)))
       else if (r.kind === 'pin') locked.add(pointKey(r.point))
       else if ('segment' in r) {
@@ -73,11 +74,12 @@ export function editFreedom(doc: Project, ids: readonly string[], point?: Movabl
     y = limits('y')
   const anchor = (fallback: Vec2) => vec2(x.pivot ?? fallback.x, y.pivot ?? fallback.y)
   const move = (dx: number, dy: number) => translation(x.locked ? 0 : dx, y.locked ? 0 : dy)
-  const uniform = circular && (x.pivot !== undefined || y.pivot !== undefined)
+  const sized = rules.some((r) => r.kind === 'dimension' && 'edge' in r && ids.includes(r.edge))
+  const uniform = circular && (sized || x.pivot !== undefined || y.pivot !== undefined)
   function radialScale(origin: Vec2, to: Vec2, about: Vec2) {
     const span = distance(origin, about)
     const factor = span > EPS ? distance(to, about) / span : 1
-    if (x.blocked || y.blocked || factor <= EPS) return scaling(1)
+    if (sized || x.blocked || y.blocked || factor <= EPS) return scaling(1)
     return compose(translation(about.x, about.y), scaling(factor), translation(-about.x, -about.y))
   }
   function drag(from: Vec2, to: Vec2) {

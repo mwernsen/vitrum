@@ -6,10 +6,11 @@
   import type { ViewportController } from '../canvas/viewport.svelte'
 
   interface Props {
+    design?: boolean
     viewport: ViewportController
   }
 
-  let { viewport }: Props = $props()
+  let { viewport, design = false }: Props = $props()
 
   let open = $state(false)
 
@@ -21,6 +22,17 @@
     { label: 'Piece regions', on: viewport.piecesVisible, toggle: () => viewport.togglePieces() },
     { label: 'Cut contours', on: viewport.cutsVisible, toggle: () => viewport.toggleCuts() },
     { label: 'Piece numbers', on: viewport.numbersVisible, toggle: () => viewport.toggleNumbers() },
+    ...(design
+      ? [
+          {
+            label: 'Constraint icons',
+            on: viewport.constraintIconsVisible,
+            toggle: () => {
+              viewport.constraintIconsVisible = !viewport.constraintIconsVisible
+            },
+          },
+        ]
+      : []),
     { label: 'Guides', on: viewport.guidesVisible, toggle: () => viewport.toggleGuides() },
   ])
 

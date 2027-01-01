@@ -177,3 +177,31 @@ export function drawEditLayer(
   }
   ctx.restore()
 }
+
+/** Inspection is transient and never mutates the user's selection. */
+export function drawConstraintHighlight(
+  ctx: CanvasRenderingContext2D | null,
+  vp: Viewport,
+  refs: { segments: readonly Segment[]; locations: readonly Vec2[] },
+  palette: CanvasPalette,
+) {
+  if (!ctx) return
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = palette.selection
+  ctx.lineWidth = 5
+  ctx.globalAlpha = 0.75
+  for (const s of refs.segments) strokePolyline(ctx, vp, segmentToWorldPoints(s.geometry))
+  ctx.globalAlpha = 1
+  ctx.lineWidth = 2
+  ctx.fillStyle = palette.rulerBg
+  for (const at of refs.locations) {
+    const pos = worldToScreen(vp, at)
+    ctx.beginPath()
+    ctx.arc(pos.x, pos.y, 6, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
+}

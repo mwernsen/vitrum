@@ -22,6 +22,9 @@ import {
   type Vec2,
 } from '@vitrum/geometry'
 import {
+  setDimension,
+  dimensionPoints,
+  type Dimension,
   pointPosition,
   pointKey,
   sketchPoints,
@@ -43,8 +46,9 @@ import {
   type Segment,
 } from '@vitrum/model'
 
+import { constraintRows } from './constraintInspector'
 import { editFreedom } from './editFreedom'
-import { relationOptions } from './relations'
+import { dimensionOptions, relationOptions } from './relations'
 import type { ViewportController } from '../canvas/viewport.svelte'
 
 import type { SelectionController } from './selection.svelte'
@@ -206,6 +210,126 @@ export class EditController {
       [...this.sel.selected].flatMap((id) => doc.segments[id] ?? []),
     )
   })
+  dimensionOptions = $derived.by(() => {
+    const doc = this.#host.getDoc()
+    return dimensionOptions(
+      doc,
+      this.sel.points,
+      [...this.sel.selected].flatMap((id) => doc.segments[id] ?? []),
+    )
+  })
+  inspectedId = $state<string | null>(null)
+  allConstraints = $derived.by(() => constraintRows(this.#host.getDoc()))
+  selectedConstraints = $derived.by(() =>
+    this.allConstraints.filter(
+      (row) =>
+        row.segments.some((s) => this.sel.has(s.id)) ||
+        this.sel.points.some((p) => row.keys.has(pointKey(p))),
+    ),
+  )
+  inspected = $derived(
+    this.inspectedId ? this.allConstraints.find((r) => r.id === this.inspectedId) : undefined,
+  )
+  dimensions = $derived.by(() => {
+    const doc = this.#host.getDoc()
+    return Object.values(doc.constraints).flatMap((rule) =>
+      rule.kind === 'dimension' ? [{ rule, points: dimensionPoints(doc, rule) }] : [],
+    )
+  })
+  dimensionMode = $state<
+    'Dimension' | 'Length' | 'Distance' | 'Angle' | 'Radius' | 'Diameter' | null
+  >(null)
+  dimensionHint = $derived(
+    this.draft?.placing
+      ? 'Click to place the dimension. Esc cancels.'
+      : this.draft
+        ? 'Enter a value and press Return.'
+        : this.dimensionMode === 'Distance' ||
+            (this.dimensionMode === 'Dimension' && this.sel.points.length)
+          ? this.sel.points.length
+            ? 'Click the second point.'
+            : 'Click two points to set their distance.'
+          : this.dimensionMode === 'Angle'
+            ? this.sel.size
+              ? 'Click the second line.'
+              : 'Click two lines to set their angle.'
+            : this.dimensionMode === 'Length'
+              ? 'Click a straight line to set its length.'
+              : this.dimensionMode === 'Radius'
+                ? 'Click a circle or arc.'
+                : this.dimensionMode === 'Diameter'
+                  ? 'Click a circle.'
+                  : this.dimensionMode
+                    ? 'Click a line, circle, arc or two points. Shift-click two lines for an angle.'
+                    : '',
+  )
+  chooseDimension(mode: NonNullable<typeof this.dimensionMode> = 'Dimension') {
+    const previous = this.dimensionMode
+    this.cancelDimension()
+    if (previous === mode) return
+    this.dimensionMode = mode
+    if (this.useDimensionSelection()) return
+    if (
+      (mode === 'Distance' || mode === 'Dimension') &&
+      this.sel.points.length === 1 &&
+      !this.sel.size
+    )
+      return
+    if (mode === 'Angle' && this.sel.size === 1 && !this.sel.points.length) return
+    this.sel.clear()
+  }
+  private useDimensionSelection() {
+    const option = this.dimensionOptions.find(
+      (o) => this.dimensionMode === 'Dimension' || this.dimensionMode === o.label,
+    )
+    if (!option) return false
+    this.beginDimension(option.rule, !option.enabled && !option.rule.label)
+    return true
+  }
+  private pickDimension(world: Vec2, shift: boolean) {
+    const mode = this.dimensionMode
+    if (mode === 'Distance' || (mode === 'Dimension' && !this.sel.size)) {
+      const point = this.#hitPoint(world, true, false, mode === 'Distance')
+      if (point) {
+        this.sel.pickPoint(point, true)
+        this.useDimensionSelection()
+        return
+      }
+      if (mode === 'Distance' || this.sel.points.length) return
+    }
+    const doc = this.#host.getDoc()
+    const pair = mode === 'Angle' || (mode === 'Dimension' && (shift || this.sel.size === 1))
+    const hit = this.clickHits(world).find(({ id }) => {
+      const edge = doc.segments[id]!
+      if (pair) return edge.geometry.kind === 'line' && edge.role !== 'construction'
+      return dimensionOptions(doc, [], [edge]).some((o) => mode === 'Dimension' || o.label === mode)
+    })
+    if (!hit) return
+    if (pair) this.sel.toggle(hit.id)
+    else this.sel.replace([hit.id])
+    if (!pair || this.sel.size === 2) this.useDimensionSelection()
+  }
+  private pendingDimension = $state.raw<{ rule: Dimension; placing: boolean; doc: Project } | null>(
+    null,
+  )
+  get draft() {
+    return this.pendingDimension?.doc === this.#host.getDoc() ? this.pendingDimension : null
+  }
+  cancelDimension() {
+    this.dimensionMode = null
+    this.pendingDimension = null
+  }
+  beginDimension(rule: Dimension, placing = false) {
+    this.dimensionMode = null
+    this.pendingDimension = { rule, placing, doc: this.#host.getDoc() }
+  }
+  saveDimension(rule: Dimension) {
+    this.#host.execute(setDimension(rule))
+    this.cancelDimension()
+  }
+  dimensionGeometry(rule: Dimension) {
+    return dimensionPoints(this.#host.getDoc(), rule)
+  }
   constrain(rule: Constraint) {
     this.#host.execute(toggleConstraint(rule))
   }
@@ -230,6 +354,7 @@ export class EditController {
         })
       }
     }
+    if (this.vp.constraintIconsVisible) return marks
     for (const id of this.sel.selected) {
       const s = doc.segments[id]
       if (s?.geometry.kind !== 'line') continue
@@ -297,6 +422,7 @@ export class EditController {
   pointerDown(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
 
+    if (this.dimensionMode) return
     const point = this.#hitPoint(world, mods.shift, true)
     if (point) {
       this.sel.pickPoint(point, mods.shift)
@@ -387,6 +513,10 @@ export class EditController {
 
   pointerUp(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
+    if (this.dimensionMode) {
+      this.pickDimension(world, mods.shift)
+      return
+    }
     const drag = this.#drag
     this.draggingPoint = false
     this.#drag = { kind: 'none' }
@@ -445,7 +575,10 @@ export class EditController {
 
   /** Handle a key for the select tool. Returns true when consumed. */
   handleKeyDown(event: KeyboardEvent): boolean {
-    const doc = this.#host.getDoc()
+    if (this.draft || this.dimensionMode) {
+      if (event.key === 'Escape') this.cancelDimension()
+      return true
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
       this.sel.selectAll(this.selectableSegments().map((s) => s.id))
       return true
@@ -475,7 +608,6 @@ export class EditController {
       case 'ArrowDown':
         return this.nudge(0, this.#step())
     }
-    void doc
     return false
   }
 
@@ -753,11 +885,18 @@ export class EditController {
     return null
   }
 
-  #hitPoint(world: Vec2, additive: boolean, cycle: boolean): SketchPoint | null {
+  #hitPoint(
+    world: Vec2,
+    additive: boolean,
+    cycle: boolean,
+    allowMidpoint = false,
+  ): SketchPoint | null {
     const hits = this.availablePoints
       .filter(
         ({ point, at }) =>
-          (point.kind !== 'midpoint' || (additive && this.sel.points.length > 0)) &&
+          (point.kind !== 'midpoint' ||
+            allowMidpoint ||
+            (additive && this.sel.points.length > 0)) &&
           distance(at, world) <= this.tolMm(NODE_PX),
       )
       .sort((a, b) => distance(a.at, world) - distance(b.at, world))

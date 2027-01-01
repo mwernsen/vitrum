@@ -1166,16 +1166,21 @@
   // What the active tool's next click does. The Draw palette and the status bar read the same line,
   // so the hint follows the pointer's attention rather than living in one place.
   const toolHint = $derived(
-    !workspace.materials
-      ? workspace.hint
-      : tools.activeId === 'guide' && tools.guideHint
-        ? tools.guideHint
-        : tools.activeId === 'arc' && tools.centerArc
-          ? 'Click centre, start, then end direction.'
-          : paint.mode === 'paint' && !assignments.selectedGlassId
-            ? 'Choose glass before painting.'
-            : activeTool({ toolId: tools.activeId, paintMode: paint.mode, barMode: reinforce.mode })
-                .hint,
+    edit.dimensionHint
+      ? edit.dimensionHint
+      : !workspace.materials
+        ? workspace.hint
+        : tools.activeId === 'guide' && tools.guideHint
+          ? tools.guideHint
+          : tools.activeId === 'arc' && tools.centerArc
+            ? 'Click centre, start, then end direction.'
+            : paint.mode === 'paint' && !assignments.selectedGlassId
+              ? 'Choose glass before painting.'
+              : activeTool({
+                  toolId: tools.activeId,
+                  paintMode: paint.mode,
+                  barMode: reinforce.mode,
+                }).hint,
   )
 
   const canDraw = $derived(workspace.geometry && !controller?.readOnly)
@@ -1551,6 +1556,7 @@
       {/if}
     {/snippet}
     <DockPanel
+      {edit}
       {guidance}
       context={contextPanel}
       links={workspaceLinks}
@@ -1652,7 +1658,7 @@
 
         <!-- Overlay visibility and viewport controls sit on the canvas they act on (Cockpit v2). -->
         {#if viewMode === 'design' || viewMode === 'render'}
-          <OverlaysChip {viewport} />
+          <OverlaysChip {viewport} design={viewMode === 'design'} />
         {/if}
         {#if viewMode !== 'nest'}
           <ViewportChip
@@ -1684,6 +1690,7 @@
     </div>
     {#if viewMode !== 'nest'}
       <Inspector
+        readOnly={!canDraw}
         origin={viewport.measurementOrigin}
         unit={viewport.unit}
         {viewMode}

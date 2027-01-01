@@ -13,6 +13,8 @@
   import type { BBox, Vec2 } from '@vitrum/geometry'
   import { vec2 } from '@vitrum/geometry'
   import type { Glass, GlassId, PieceId, ReinforcementBar, Segment } from '@vitrum/model'
+  import DimensionOverlay from './DimensionOverlay.svelte'
+  import ConstraintOverlay from './ConstraintOverlay.svelte'
   import ConstraintControls from './ConstraintControls.svelte'
   import Camera from 'lucide-svelte/icons/camera'
   import { onMount } from 'svelte'
@@ -47,7 +49,7 @@
     type TechniqueRender,
     type ViolationMarker,
   } from '../canvas/render'
-  import { drawEditLayer } from '../canvas/selectionRender'
+  import { drawConstraintHighlight, drawEditLayer } from '../canvas/selectionRender'
   import type { ViewportController } from '../canvas/viewport.svelte'
   import type { ToolController } from '../tools/controller.svelte'
   import type { EditController } from '../tools/edit.svelte'
@@ -499,6 +501,7 @@
           )
         }
       }
+      if (edit?.inspected) drawConstraintHighlight(ctx, viewport.transform, edit.inspected, palette)
       dirty.overlay = false
     }
     if (dirty.rulers) {
@@ -569,6 +572,7 @@
     void edit?.preview
     void edit?.selectionBBox
     void edit?.handles
+    void edit?.inspected
     void edit?.constraintMarkers
     void edit?.nodeMarkers
     void edit?.bezierHandles
@@ -919,6 +923,20 @@
         event.preventDefault()
         return
       }
+      if (
+        edit &&
+        tools &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'd'
+      ) {
+        tools.prepareDimension()
+        onDrawShortcut?.()
+        edit.chooseDimension()
+        event.preventDefault()
+        return
+      }
       // The tool layer gets first refusal (single-key activation, numeric entry, Esc/Enter).
       if (tools && tools.handleKeyDown(event)) {
         if (
@@ -1074,7 +1092,13 @@
           <span>Capture</span>
         </button>
       {/if}
-      {#if editing() && edit && edit.options.length && !edit.preview && !edit.draggingPoint}
+      {#if edit && viewport.constraintIconsVisible && !edit.preview && !edit.draggingPoint}
+        <ConstraintOverlay {edit} {viewport} />
+      {/if}
+      {#if editing() && edit}
+        <DimensionOverlay {edit} {viewport} />
+      {/if}
+      {#if editing() && edit && !edit.draft && !edit.dimensionMode && (edit.options.length || edit.dimensionOptions.length) && !edit.preview && !edit.draggingPoint}
         {@const at = edit.selectedPoints[0]?.at ?? edit.selectionBBox?.min}
         {#if at}
           {@const pos = worldToScreen(viewport.transform, at)}

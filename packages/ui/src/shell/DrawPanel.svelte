@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ConstraintIcon from './ConstraintIcon.svelte'
   import {
     GUIDE_MODES,
     OFFSET_MODES,
@@ -24,6 +25,7 @@
   import Tooltip from '../components/Tooltip.svelte'
   import Switch from '../components/Switch.svelte'
   import type { ReferenceController } from '../reference/controller.svelte'
+  import type { EditController } from '../tools/edit.svelte'
   import type { ToolController } from '../tools/controller.svelte'
   import type { PaintController } from '../tools/paint.svelte'
   import type { ReinforcementController } from '../tools/reinforcement.svelte'
@@ -36,6 +38,7 @@
     guidance?: import('svelte').Snippet
     viewport: ViewportController
     /** The drawing-tool controller (F-011). Absent ⇒ the grid renders inert. */
+    edit?: EditController
     tools?: ToolController
     /** The paint / piece-select controller (F-023). */
     paint?: PaintController
@@ -64,6 +67,7 @@
   let {
     guidance,
     viewport,
+    edit,
     tools,
     paint,
     reinforce,
@@ -87,14 +91,15 @@
     TOOL_ITEMS.filter(
       (t) =>
         t.kind === 'draw' ||
+        (t.kind === 'dimension' && !!edit && !!tools) ||
         ((t.kind === 'paint' || t.kind === 'pieces') && !!paint) ||
         (t.kind === 'bar' && !!reinforce),
     ),
   )
 
   const groups = [
-    { label: 'Edit', ids: ['select', 'measure', 'guide', 'offset'] },
-    { label: 'Draw', ids: ['line', 'arc', 'bezier'] },
+    { label: 'Edit', ids: ['select', 'measure', 'dimension', 'offset'] },
+    { label: 'Draw', ids: ['line', 'arc', 'bezier', 'guide'] },
     { label: 'Shapes', ids: ['rectangle', 'circle', 'polygon', 'border'] },
     { label: 'Glass', ids: ['pieces', 'paint', 'bar'] },
   ]
@@ -109,7 +114,25 @@
   const variants = ['arc', 'circle', 'polygon', 'guide', 'offset']
   const offsetActive = $derived(tools?.activeId === 'offset' || tools?.activeId === 'inset')
 
+  const measures = [
+    ['Length', 'length'],
+    ['Distance', 'distance'],
+    ['Angle', 'angle'],
+    ['Radius', 'radius'],
+    ['Diameter', 'diameter'],
+  ] as const
+  function dimension(mode: 'Dimension' | (typeof measures)[number][0]) {
+    paint?.setMode('off')
+    reinforce?.setMode('off')
+    tools?.prepareDimension()
+    edit?.chooseDimension(mode)
+  }
   function pick(tool: ToolItem): void {
+    if (tool.kind === 'dimension') {
+      dimension('Dimension')
+      return
+    }
+    edit?.cancelDimension()
     if (tool.kind === 'draw') {
       paint?.setMode('off')
       reinforce?.setMode('off')
@@ -204,10 +227,19 @@
                 <span class="group-label">{group.label}</span>
                 {#each group.items as tool (tool.kind + tool.label)}
                   {@const Icon = tool.icon}
-                  {@const isActive = active === tool}
+                  {@const isActive =
+                    edit?.dimensionMode || edit?.draft
+                      ? tool.kind === 'dimension'
+                      : active === tool}
                   {@const name = tool.key ? `${tool.label} (${tool.key})` : tool.label}
-                  {@const multi = variants.includes(tool.id)}
-                  <Tooltip label={multi ? name + ' · More options below' : name}>
+                  {@const multi = tool.kind === 'dimension' || variants.includes(tool.id)}
+                  <Tooltip
+                    label={tool.kind === 'dimension'
+                      ? name + ' · ' + tool.hint
+                      : multi
+                        ? name + ' · More options below'
+                        : name}
+                  >
                     <button
                       class="tool"
                       class:active={isActive}
@@ -215,7 +247,11 @@
                       aria-label={name}
                       onclick={() => pick(tool)}
                     >
-                      <Icon size={17} strokeWidth={1.7} />
+                      {#if tool.kind === 'dimension'}
+                        <ConstraintIcon name="length" size={19} />{:else}<Icon
+                          size={17}
+                          strokeWidth={1.7}
+                        />{/if}
                       {#if multi}<span class="variant-mark" aria-hidden="true"
                           ><ChevronDown size={10} /></span
                         >{/if}
@@ -229,11 +265,26 @@
         </div>
         <div class="block-head">
           <strong class="row-label"
-            >{active.id === 'polygon' ? 'Polygon sides' : active.label}</strong
+            >{active.id === 'polygon'
+              ? 'Polygon sides'
+              : (edit?.dimensionMode ?? (edit?.draft ? 'Dimension' : active.label))}</strong
           >
           {#if variants.includes(active.id)}<span class="meta">{active.key} · cycle options</span
             >{/if}
         </div>
+        {#if edit?.dimensionMode}
+          <div class="chips">
+            {#each measures as [measure, symbol] (measure)}
+              <button
+                class="chip"
+                class:on={edit.dimensionMode === measure}
+                aria-pressed={edit.dimensionMode === measure}
+                onclick={() => dimension(measure)}
+                ><ConstraintIcon name={symbol} size={14} /> {measure}</button
+              >
+            {/each}
+          </div>
+        {/if}
         {#if offsetActive && tools}
           <div class="chips" role="group" aria-label="Offset selection">
             {#each OFFSET_MODES as mode (mode)}
@@ -337,17 +388,18 @@
           </div>
         {/if}
         <span class="hint" data-testid="tool-hint"
-          >{tools?.activeId === 'offset'
-            ? tools.offsetHint
-            : tools?.activeId === 'inset'
-              ? 'Add a rectangular lead ring measured from the outer border or panel frame, centre to centre.'
-              : tools?.activeId === 'circle' && tools.variantIndex === 1
-                ? 'Click the centre, then set both radii. Hold Shift for a circle.'
-                : tools?.activeId === 'guide' && tools.guideHint
-                  ? tools.guideHint
-                  : tools?.activeId === 'arc' && tools.centerArc
-                    ? 'Click centre, start, then end direction. The start sets the radius.'
-                    : active.hint}</span
+          >{edit?.dimensionHint ||
+            (tools?.activeId === 'offset'
+              ? tools.offsetHint
+              : tools?.activeId === 'inset'
+                ? 'Add a rectangular lead ring measured from the outer border or panel frame, centre to centre.'
+                : tools?.activeId === 'circle' && tools.variantIndex === 1
+                  ? 'Click the centre, then set both radii. Hold Shift for a circle.'
+                  : tools?.activeId === 'guide' && tools.guideHint
+                    ? tools.guideHint
+                    : tools?.activeId === 'arc' && tools.centerArc
+                      ? 'Click centre, start, then end direction. The start sets the radius.'
+                      : active.hint)}</span
         >
       </section>
 
