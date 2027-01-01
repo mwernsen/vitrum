@@ -151,8 +151,78 @@ test('live MCP reviews each batch, checks revisions and participates in undo', a
       await change
       expect(await assigned()).toBe(action === 'redo' ? glass.id : null)
     }
+    await expect(
+      call('unassign_glass', { revision: (await read()).revision, pieceIds: [piece.id] }),
+    ).rejects.toThrow(/already unassigned/)
+    await expect(page.getByRole('dialog', { name: 'Review MCP edit' })).toBeHidden()
+    const redoPaint = call('redo', { revision: (await read()).revision })
+    await apply.click()
+    await redoPaint
+    expect(await assigned()).toBe(glass.id)
+    const undoPaint = call('undo', { revision: (await read()).revision })
+    await apply.click()
+    await undoPaint
     await page.keyboard.press('ControlOrMeta+z')
     expect((await read()).outputSegments).toBe(before.outputSegments)
+
+    const reviewed = async (name: string, fields: object = {}) => {
+      const request = call(name, { revision: (await read()).revision, ...fields })
+      await apply.click()
+      await request
+    }
+    await reviewed('draw_lines', {
+      lines: [
+        [20, 20, 80, 20],
+        [80, 20, 80, 80],
+        [80, 80, 20, 80],
+        [20, 80, 20, 20],
+        [110, 20, 170, 20],
+        [170, 20, 170, 80],
+        [170, 80, 110, 80],
+        [110, 80, 110, 20],
+      ],
+    })
+    await reviewed('apply_symmetry', { mode: 'radial', center: [0, 0], count: 4 })
+    type LivePiece = { id: string; centroidMm: { x: number; y: number }; glassId: string | null }
+    const pieces = async (): Promise<LivePiece[]> => read('get_pieces')
+    const symmetric = await pieces()
+    expect(symmetric).toHaveLength(8)
+    const source = symmetric.find(
+      (p) => p.centroidMm.x > 0 && p.centroidMm.x < 100 && p.centroidMm.y > 0,
+    )!
+    const replica = symmetric.find(
+      (p) => p.centroidMm.x < 0 && p.centroidMm.x > -100 && p.centroidMm.y > 0,
+    )!
+    const unrelated = symmetric.find((p) => p.centroidMm.x > 100 && p.centroidMm.y > 0)!
+    expect(source).toBeDefined()
+    expect(replica).toBeDefined()
+    expect(unrelated).toBeDefined()
+    const otherGlass = (await read('list_glass'))[1]
+    await reviewed('assign_glass', { pieceIds: [source.id], glassId: glass.id })
+    await reviewed('assign_glass', { pieceIds: [unrelated.id], glassId: otherGlass.id })
+    await reviewed('unassign_glass', { pieceIds: [replica.id] })
+    expect((await pieces()).filter((p) => p.glassId === glass.id)).toHaveLength(0)
+    expect((await pieces()).filter((p) => p.glassId === otherGlass.id)).toHaveLength(4)
+    await reviewed('undo')
+    expect((await pieces()).filter((p) => p.glassId === glass.id)).toHaveLength(4)
+    await reviewed('draw_lines', { lines: [[50, 20, 50, 80]] })
+    const fragments = await pieces()
+    expect(fragments.filter((p) => p.glassId === glass.id)).toHaveLength(8)
+    const fragment = fragments.find(
+      (p) => p.centroidMm.x > 20 && p.centroidMm.x < 80 && p.centroidMm.y > 0,
+    )!
+    const unchanged = await read()
+    await expect(
+      call('unassign_glass', {
+        revision: unchanged.revision,
+        pieceIds: [fragment.id, unrelated.id],
+      }),
+    ).rejects.toThrow(/inherited/)
+    await expect(page.getByRole('dialog', { name: 'Review MCP edit' })).toBeHidden()
+    expect((await read()).revision).toBe(unchanged.revision)
+    expect(await pieces()).toEqual(fragments)
+    for (let i = 0; i < 5; i++) await reviewed('undo')
+    expect((await read()).pieces).toBe(0)
     const pattern = { kind: 'brick', rows: 3, columns: 4, strength: 0.6, optimize: true }
     const preview = JSON.parse(await call('generate_pattern', pattern))
     expect(preview.applied).toBe(false)

@@ -119,6 +119,7 @@ export {
   renumber,
   resolveGeneration,
   rowMajorOrder,
+  symmetryAssignmentRouter,
   UNASSIGNED_CODE,
   type BoundarySpan,
   type DetectionResult,

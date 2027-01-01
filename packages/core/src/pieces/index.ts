@@ -1,4 +1,9 @@
-export { pieceKey, resolveGeneration, type GenerationResolution } from './assignment'
+export {
+  pieceKey,
+  resolveGeneration,
+  symmetryAssignmentRouter,
+  type GenerationResolution,
+} from './assignment'
 export { detectPieces, PieceDetector, type PlanarGraph } from './detect'
 export { buildGraph, type GraphEdge } from './graph'
 export { contentId, matchIds, matchIdsWithLineage, type LineageResult } from './identity'

@@ -1,5 +1,11 @@
 import { detectPieces, pieceKey, resolveGeneration } from '@vitrum/core'
-import { createEmptyProject, outputSegments, STARTER_GLASSES, type Project } from '@vitrum/model'
+import {
+  createEmptyProject,
+  DocumentStore,
+  outputSegments,
+  STARTER_GLASSES,
+  type Project,
+} from '@vitrum/model'
 import { expect, it } from 'vitest'
 import { inspectProject, optimizeDesign } from '@vitrum/drc'
 import { designSchema, planNetwork, editSchema, planEdit } from './index'
@@ -109,17 +115,60 @@ it('clears selected glass in one reversible command without affecting other piec
     pieceId: keys(square)[0],
     line: [0, 50, 100, 50],
   })
+
   const [a, b] = keys(split) as [string, string]
   const original = { ...split, assignments: { [a]: 'glass-a', [b]: 'glass-b' } }
   expect(run(original, { type: 'unassign_glass', pieceIds: [a] }).assignments).toEqual({
     [b]: 'glass-b',
   })
   expect(run(original, { type: 'unassign_glass', pieceIds: [a, b] }).assignments).toEqual({})
+  expect(
+    run(
+      { ...split, assignments: { [a]: 'glass-a' } },
+      {
+        type: 'unassign_glass',
+        pieceIds: [a, b],
+      },
+    ).assignments,
+  ).toEqual({})
   for (const pieceIds of [[], [a, 'unknown'], [''], Array(101).fill(a)])
     expect(() => run(original, { type: 'unassign_glass', pieceIds })).toThrow()
   expect(() =>
     editSchema.parse({ type: 'unassign_glass', revision: 'stale', pieceIds: [a] }),
   ).toThrow()
+})
+
+it('rejects clearing an unassigned piece without destroying redo', () => {
+  const store = new DocumentStore(square)
+  const id = keys(square)[0]!
+  const paint = editSchema.parse({
+    type: 'assign_glass',
+    revision,
+    pieceIds: [id],
+    glassId: STARTER_GLASSES[0]!.id,
+  })
+  if (paint.type !== 'assign_glass') throw Error('Missing paint edit')
+  store.execute(
+    planEdit(store.document, paint, () => detectPieces(outputSegments(store.document))).command,
+  )
+  store.undo()
+  const before = store.document
+  const clear = editSchema.parse({ type: 'unassign_glass', revision, pieceIds: [id] })
+  if (clear.type !== 'unassign_glass') throw Error('Missing unassign edit')
+  expect(() => {
+    const plan = planEdit(
+      store.document,
+      clear,
+      () => detectPieces(outputSegments(store.document)),
+      (d, stored) =>
+        resolveGeneration(d.pieces, d.lineage, stored, new Map(), d.symLineage).effective,
+    )
+    store.execute(plan.command)
+  }).toThrow(/already unassigned/i)
+  expect(store.document).toBe(before)
+  expect(store.canRedo).toBe(true)
+  store.redo()
+  expect(store.document.assignments[id]).toBe(STARTER_GLASSES[0]!.id)
 })
 
 it('routes source and replica selections to the orbit and removes stale replica entries', () => {
@@ -146,6 +195,17 @@ it('routes source and replica selections to the orbit and removes stale replica 
     expect(plan.affected).toEqual(new Set([source, replica]))
     expect(plan.command.invert(original).apply(after)).toEqual(original)
   }
+  const staleOnly = { ...split, assignments: { [replica]: 'b' } }
+  const edit = editSchema.parse({ type: 'unassign_glass', revision, pieceIds: [source] })
+  if (edit.type !== 'unassign_glass') throw Error('Missing unassign edit')
+  const plan = planEdit(
+    staleOnly,
+    edit,
+    () => detection,
+    (d, stored) =>
+      resolveGeneration(d.pieces, d.lineage, stored, new Map(), d.symLineage).effective,
+  )
+  expect(plan.command.apply(staleOnly).assignments).toEqual({})
 })
 
 it('rejects inherited glass even when a direct assignment hides it', () => {

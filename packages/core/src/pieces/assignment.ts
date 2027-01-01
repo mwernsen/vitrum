@@ -19,6 +19,29 @@ export function pieceKey(piece: Piece): PieceId {
   return contentId(piece.ring)
 }
 
+/** Index symmetry orbits for routing glass writes and clearing direct replica overrides. */
+export function symmetryAssignmentRouter(
+  symLineage: Readonly<Record<PieceId, PieceId>>,
+  stored: Readonly<Record<PieceId, string>>,
+) {
+  const replicasBySource = new Map<PieceId, PieceId[]>()
+  for (const [replica, source] of Object.entries(symLineage)) {
+    const replicas = replicasBySource.get(source)
+    if (replicas) replicas.push(replica)
+    else replicasBySource.set(source, [replica])
+  }
+  const sourceOf = (key: PieceId): PieceId => symLineage[key] ?? key
+  const staleReplicasOf = (source: PieceId): PieceId[] =>
+    (replicasBySource.get(source) ?? []).filter((key) => stored[key] !== undefined)
+  const route = (patch: Record<PieceId, string | null>, key: PieceId, glass: string | null) => {
+    const source = sourceOf(key)
+    patch[source] = glass
+    for (const replica of staleReplicasOf(source)) patch[replica] = null
+    return source
+  }
+  return { sourceOf, staleReplicasOf, route }
+}
+
 /**
  * One generation's resolution: what each live piece shows, and where that value came from.
  *
