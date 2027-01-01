@@ -101,7 +101,7 @@ Saving the design itself remains under your control.
 | Review   | `render_preview`, `run_checks`, `preview_changes`, `highlight_pieces`                                          |
 | Batch    | `generate_from_image`, `apply_design`, `optimize_design`                                                       |
 | Design   | `create_panel`, `generate_pattern`, `draw_lines`, `draw_curve`, `move_vertex`, `split_piece`, `apply_symmetry` |
-| Finish   | `assign_glass`, `apply_palette`, `number_pieces`, `undo`, `redo`                                               |
+| Finish   | `assign_glass`, `unassign_glass`, `apply_palette`, `number_pieces`, `undo`, `redo`                             |
 | Workshop | `get_cut_list`, `calculate_bom`, `estimate_cost`, `prepare_workshop`                                           |
 
 Use the revision from `get_document` for edits. Refresh it and any piece IDs
@@ -110,6 +110,15 @@ empty editor panel. `generate_pattern` defaults to preview and only proposes
 an edit when `review` is true. `preview_changes` simulates geometry or glass
 commands. The PNG is a schematic with base colours and fixed-width lines.
 History operations include manual edits and require review in Vitrum.
+
+`unassign_glass` is live-only. Pass the current `revision` and 1–100 explicit
+`pieceIds` from `get_selection` or `get_pieces`. Vitrum highlights the affected
+pieces for approval; decline or cancellation leaves the panel unchanged. One
+approved operation is one undo step. Symmetry replicas route to their source,
+and stale replica assignments are cleared. If a split or reshaped piece would
+still inherit glass from a vanished ancestor, the operation is rejected without
+changing any piece; it never clears that shared ancestor. `preview_changes`
+cannot simulate this live inheritance; use the editor review instead.
 
 ### Working with a whole design
 

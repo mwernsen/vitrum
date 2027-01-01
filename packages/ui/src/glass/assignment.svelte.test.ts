@@ -50,6 +50,10 @@ describe('AssignmentController (F-023)', () => {
     c.update(gen1, gen1.pieces, gen1.lineage, stored)
     expect(c.glassFor(larger)).toBe('glass-2')
     expect(c.glassFor(smaller)).toBe('glass-1')
+    const afterClear = { [parentKey]: 'glass-1' }
+    expect(c.effectiveAfter(gen1, afterClear).get(pieceKey(larger))).toBe('glass-1')
+    expect(c.glassFor(larger)).toBe('glass-2')
+    expect(() => c.effectiveAfter(gen0, afterClear)).toThrow(/not ready/)
   })
 
   it('reads the generation symmetry orbits and resolves replicas from their source (F-052)', () => {

@@ -52,7 +52,7 @@ test('live MCP reviews each batch, checks revisions and participates in undo', a
     await home.keyboard.press('Escape')
     const page = await editorWindow(app)
     const read = async (name = 'get_document') => JSON.parse(await call(name))
-    expect(await connection.tools()).toHaveLength(28)
+    expect(await connection.tools()).toHaveLength(29)
     await page.getByRole('button', { name: 'Tracing' }).click()
     await page.getByRole('button', { name: /add image/i }).click()
     await page.getByRole('button', { name: 'Calibrate scale…' }).click()
@@ -111,6 +111,40 @@ test('live MCP reviews each batch, checks revisions and participates in undo', a
     const assigned = async () =>
       (await read('get_pieces')).find((p: { id: string }) => p.id === piece.id).glassId
     expect(await assigned()).toBe(glass.id)
+    const unassignRevision = (await read()).revision
+    const unassignArgs = { revision: unassignRevision, pieceIds: [piece.id] }
+    const declinedUnassign = expect(call('unassign_glass', unassignArgs)).rejects.toThrow(
+      /declined/,
+    )
+    await expect(page.getByText('Unassign glass from 1 piece(s)')).toBeVisible()
+    await page.getByRole('button', { name: 'Decline' }).click()
+    await declinedUnassign
+    expect(await assigned()).toBe(glass.id)
+    const cancelledUnassign = expect(call('unassign_glass', unassignArgs)).rejects.toThrow(
+      /cancelled/,
+    )
+    await expect(page.getByRole('dialog', { name: 'Review MCP edit' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await cancelledUnassign
+    expect(await assigned()).toBe(glass.id)
+    await expect(
+      call('unassign_glass', { ...unassignArgs, pieceIds: [piece.id, 'unknown'] }),
+    ).rejects.toThrow(/Unknown piece/)
+    expect(await assigned()).toBe(glass.id)
+    const cleared = call('unassign_glass', unassignArgs)
+    await expect(
+      page.getByLabel('Proposed panel').locator('path[fill-rule="evenodd"]'),
+    ).toHaveCount(1)
+    await apply.click()
+    await cleared
+    expect(await assigned()).toBeNull()
+    await expect(call('unassign_glass', unassignArgs)).rejects.toThrow(/Panel changed/)
+    for (const action of ['undo', 'redo', 'undo']) {
+      const change = call(action, { revision: (await read()).revision })
+      await apply.click()
+      await change
+      expect(await assigned()).toBe(action === 'redo' ? null : glass.id)
+    }
     for (const action of ['undo', 'redo', 'undo']) {
       const change = call(action, { revision: (await read()).revision })
       await apply.click()

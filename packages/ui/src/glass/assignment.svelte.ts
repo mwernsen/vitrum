@@ -102,6 +102,20 @@ export class AssignmentController {
     return this.effective.get(pieceKey(piece))
   }
 
+  effectiveAfter(
+    detection: DetectionResult,
+    stored: Readonly<Record<PieceId, GlassId>>,
+  ): ReadonlyMap<PieceId, GlassId> {
+    if (detection !== this.#token) throw Error('Glass inheritance is not ready. Inspect again.')
+    return resolveGeneration(
+      detection.pieces,
+      detection.lineage,
+      stored,
+      this.#prevOrigins,
+      detection.symLineage,
+    ).effective
+  }
+
   setSelectedGlass(id: GlassId | null): void {
     this.selectedGlassId = id
   }

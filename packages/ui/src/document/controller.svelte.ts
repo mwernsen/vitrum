@@ -103,6 +103,11 @@ export class DocumentController {
   }
   traceReference?: (options: Partial<import('@vitrum/core').TraceOptions>) => Promise<Command>
   liveAssignments?: () => Readonly<Record<string, string>>
+  liveDetection?: () => DetectionResult
+  resolveAssignments?: (
+    detection: DetectionResult,
+    stored: Project['assignments'],
+  ) => ReadonlyMap<string, string>
 
   /**
    * How the reference-image feature (F-051) contributes its embedded image blobs to the `.vitrum`

@@ -242,6 +242,10 @@ if (directory) {
       if (edit.revision !== state.revision) throw Error('Refresh get_document first.')
       if (edit.type === 'undo' || edit.type === 'redo' || edit.type === 'number_pieces')
         throw Error('Use editor review for history and numbering.')
+      if (edit.type === 'unassign_glass')
+        throw Error(
+          'Use editor review for unassignment; live inheritance cannot be previewed here.',
+        )
       const { command, summary } = planEdit(state.project, edit, () => state.detection)
       const result = inspectProject(command.apply(state.project))
       const text = JSON.stringify({

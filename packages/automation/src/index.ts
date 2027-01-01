@@ -83,6 +83,7 @@ export const edits = [
     mirror: z.boolean().default(false),
   }),
   action('assign_glass', 'Assign one glass to pieces and their symmetry replicas.', paint),
+  action('unassign_glass', 'Clear glass from pieces and their symmetry replicas.', { pieceIds }),
   action('apply_palette', 'Apply several glass assignments in one edit.', {
     groups: z.array(z.object(paint)).min(1).max(32),
   }),
@@ -101,11 +102,16 @@ export interface Proposal {
   command: Command
   summary: string
   colors?: Map<string, string>
+  affected?: Set<string>
 }
 export function planEdit(
   doc: Project,
   edit: Exclude<Edit, { type: 'number_pieces' | 'undo' | 'redo' }>,
   detect: () => DetectionResult,
+  resolveAssignments?: (
+    detection: DetectionResult,
+    stored: Project['assignments'],
+  ) => ReadonlyMap<string, string>,
 ): Proposal {
   const network = { segments: outputSegments(doc), nodes: doc.nodes }
   switch (edit.type) {
@@ -170,6 +176,30 @@ export function planEdit(
         }),
         summary: 'Set symmetry to ' + mode,
       }
+    }
+    case 'unassign_glass': {
+      const detection = detect()
+      const { pieces, symLineage = {} } = detection
+      const keys = new Set(pieces.map(pieceKey))
+      const sources = new Set<string>()
+      for (const id of edit.pieceIds) {
+        if (!keys.has(id)) throw Error('Unknown piece.')
+        sources.add(symLineage[id] ?? id)
+      }
+      const affected = new Set(sources)
+      const patch: Record<string, null> = Object.fromEntries([...sources].map((id) => [id, null]))
+      for (const [replica, source] of Object.entries(symLineage)) {
+        if (!sources.has(source)) continue
+        affected.add(replica)
+        if (Object.hasOwn(doc.assignments, replica)) patch[replica] = null
+      }
+      const command = setGlassAssignments(patch)
+      if (!resolveAssignments)
+        throw Error('Live glass inheritance is unavailable. Use editor review.')
+      const remaining = resolveAssignments(detection, command.apply(doc).assignments)
+      if ([...affected].some((id) => remaining.has(id)))
+        throw Error('Cannot unassign glass inherited from a split or reshaped ancestor.')
+      return { command, affected, summary: `Unassign glass from ${affected.size} piece(s)` }
     }
     case 'assign_glass':
     case 'apply_palette': {
