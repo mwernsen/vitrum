@@ -15,7 +15,7 @@ flowchart TD
   G --> H["Draft PR"]
   H -->|Implementation succeeds| I["Agent / Review draft PR"]
   I --> J["Review comment"]
-  H --> M["Triage / Classify PR"]
+  H --> M["Agent / Classify PR"]
   M --> L
   H --> K["CI / Verify changes"]
   K --> L["Human review and merge decision"]
@@ -36,15 +36,15 @@ Discovery compares the editor with live and saved-file MCP tools. It opens up to
 
 ## PR risk
 
-**Triage / Classify PR** labels open PRs targeting `main` on opening, reopening, new commits, retargeting or marking ready. It also checks drafts after automated implementation. Run it manually by PR number to refresh a label. The Actions summary records the revision and reasons.
+**Agent / Classify PR** uses Copilot to assess the diff, potential harm, reversibility and test coverage. It runs on PRs targeting `main` when opened, reopened, updated with commits, retargeted or marked ready, and after automated implementation. Automatic runs require a trusted actor with write access or higher. For outside contributions, dispatch it on `main` by PR number. Each run uses Copilot credits.
 
-| Label         | Rule                                                                                              | Suggested review                                 |
-| ------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `risk:high`   | Sensitive paths, incomplete file list, over 20 files or over 500 lines added and deleted combined | Ask a maintainer familiar with the affected area |
-| `risk:low`    | Only additions or edits to Markdown in `docs/`, README or ROADMAP, up to 5 files and 100 lines    | Quick editorial check                            |
-| `risk:medium` | Everything else                                                                                   | Standard code review                             |
+| Label         | Typical impact                                                | Suggested review                           |
+| ------------- | ------------------------------------------------------------- | ------------------------------------------ |
+| `risk:low`    | No meaningful behavior change, such as a typo or focused test | Quick check                                |
+| `risk:medium` | Bounded, reversible behavior change                           | Standard code review                       |
+| `risk:high`   | Data loss, security, broad regressions or incomplete evidence | Maintainer familiar with the affected area |
 
-High risk takes precedence. [The rules](../.github/workflows/classify.yml) check both sides of renames, including automation, MCP, desktop privileges, model, geometry and dependency files. The classifier reads GitHub metadata without running PR code or using Copilot. Labels are advisory and editable. Never use a missing label as clearance to merge.
+The [classifier](../.github/workflows/classify.md) reads a snapshot without running PR code. A separate job verifies the revision and updates only risk labels. Read the Actions summary for the reason and reviewed head. Labels are editable and can be stale after a failed run. They never authorize a merge.
 
 ## Other workflows
 
