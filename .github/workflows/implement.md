@@ -54,7 +54,6 @@ tools:
     - 'rg'
     - 'ls'
     - 'sed'
-    - 'pnpm'
     - 'node'
     - 'git diff'
     - 'git status'
@@ -102,11 +101,17 @@ Preserve existing validation, approval, read-only and undo boundaries. Add regre
 tests and update the public docs. No new dependencies, build configuration, CI changes
 or unrelated refactors. Do not push, merge, approve, or change any other issue.
 
-Dependencies are preinstalled. Use pnpm to run focused unit tests, type checks,
-lint and formatting for touched files. Use local binaries in node_modules/.bin
-if pnpm is unavailable. Fix failures and retry up to twice. Do not weaken tests.
-Leave Electron execution to CI. Inspect the final diff. If blocked, call noop
-with the concrete blocker rather than creating an empty PR.
+Run preinstalled tools directly with node from the repo root. For example:
+
+- `node node_modules/vitest/vitest.mjs run packages/automation packages/mcp`
+- `node node_modules/typescript/bin/tsc --noEmit -p packages/mcp/tsconfig.json`
+- `node node_modules/eslint/bin/eslint.js` followed by touched source paths
+- `node node_modules/prettier/bin/prettier.cjs --write` followed by touched paths
+
+Avoid pnpm and .bin wrappers. Fix failures and retry up to twice. Do not weaken tests.
+Leave Electron execution to CI. Inspect the final diff. If tools are unavailable,
+review statically and still submit the implementation as a draft with explicit
+verification gaps. If no viable changes exist, call noop with the concrete blocker.
 
 Use create_pull_request once for the current diff. Include a short title, summary,
 acceptance criteria, tests actually run and any unverified risks. Include these
