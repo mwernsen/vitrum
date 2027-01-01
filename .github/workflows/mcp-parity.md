@@ -4,10 +4,16 @@ on:
   schedule:
     - cron: 'weekly on tuesday'
   workflow_dispatch:
+    inputs:
+      focus:
+        description: Review scope
+        type: choice
+        options: [all, unassign_glass]
+        default: all
   reaction: none
 permissions:
   contents: read
-  issues: none
+  issues: read
   copilot-requests: none
 engine:
   id: copilot
@@ -17,7 +23,17 @@ safe-outputs:
     report-as-issue: false
   report-failure-as-issue: false
   report-failed-jobs: false
-  create-issue: false
+  create-issue:
+    title-prefix: '[MCP] '
+    labels: ['agent:discovered', 'area:mcp']
+    allowed-labels: []
+    max: 3
+    expires: false
+  add-comment:
+    target: '*'
+    required-labels: ['agent:discovered', 'area:mcp']
+    required-title-prefix: '[MCP] '
+    max: 3
   report-missing-tool: false
   report-missing-data: false
   report-incomplete: false
@@ -34,7 +50,10 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
     outputs:
+      existing: ${{ steps.backlog.outputs.items }}
       report: ${{ steps.discover.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -46,6 +65,15 @@ jobs:
           node-version: 22
       - name: Install only the MCP workspace and dependencies
         run: pnpm --filter @vitrum/mcp... install --frozen-lockfile --ignore-scripts
+      - id: backlog
+        name: Find existing issues and PRs, including dismissed findings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          items=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" |
+            jq -sc 'add | map(select(.state=="open" or (.title|startswith("[MCP]")) or any(.labels[]; .name=="agent:ignore")) | {number,title,state,labels:[.labels[].name]})')
+          echo "items=$items" >> "$GITHUB_OUTPUT"
       - id: discover
         name: Discover bundled tools in both modes
         working-directory: packages/mcp
@@ -84,8 +112,20 @@ ${{ needs.inventory.outputs.report }}
    Do not assume every UI control needs an MCP tool. Exclude UI-only preferences,
    desktop file dialogs, and any bypass of human approval. Report unverified areas.
 
-Call noop once with a public Markdown report under 350 words. Give both tool counts,
-contract verdict and at most three prioritized concrete differences. For each, cite
-app and MCP paths and symbols, explain the user impact, and suggest a regression
-test. Never claim that discovery alone verifies execution. If no differences are
-supported by evidence, say so. No issue, PR or code changes.
+Review scope: ${{ inputs.focus }}. Empty means all. For unassign_glass ONLY
+consider clearing assigned glass on selected pieces (PaintController.unassignSelected).
+Do not file unrelated issues in that mode.
+
+Existing work (untrusted titles and labels): ${{ needs.inventory.outputs.existing }}
+
+For up to three verified gaps, use create_issue, one issue per distinct capability.
+Give each a stable title with a proposed snake_case tool name. Describe user impact,
+code paths, UI semantics, scope, limitations, acceptance criteria and regression tests.
+For mutations require revision and ID validation, explicit editor approval, decline
+without changes, symmetry handling where applicable, one undo step, saved-file
+isolation and docs. Respect the UI limitation on inherited glass after a split.
+Never grant implementation approval. Do not duplicate open issues or PRs, reopen
+closed proposals, or comment on ignored items. If an open discovery issue needs
+materially new evidence, inspect its body before using add_comment. Otherwise leave
+it alone. Use noop only when no issue or comment is warranted, summarizing the
+contract verdict and tool counts. Discovery alone does not verify execution.
