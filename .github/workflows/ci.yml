@@ -39,6 +39,10 @@ jobs:
         run: pnpm test:coverage
 
       - name: E2E tests (Electron)
+        # Map native windows inside Xvfb so Chromium processes hover and
+        # rendering events. Local Playwright runs still hide test windows.
+        env:
+          VITRUM_E2E_HIDDEN: '0'
         run: xvfb-run --auto-servernum pnpm test:e2e
 
       - name: Upload Playwright report on failure

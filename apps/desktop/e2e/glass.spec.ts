@@ -115,7 +115,7 @@ test('glass library home: create on the launch screen, persist, and see it in th
   await dialog.getByLabel('Name').fill('Launch-screen amber')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(home.getByTestId('glass-home-count')).toHaveText('61 of 61')
-  await expect(home.getByRole('button', { name: 'Launch-screen amber' })).toBeVisible()
+  await expect(home.getByRole('button', { name: 'Launch-screen amber', exact: true })).toBeVisible()
 
   // Relaunch against the same library file: the glass persists (userData-backed, FR-4/F-022).
   await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
@@ -123,7 +123,9 @@ test('glass library home: create on the launch screen, persist, and see it in th
   window = await app.firstWindow()
   await window.getByRole('button', { name: /Glass library/ }).click()
   const home2 = window.getByRole('region', { name: 'Glass library' })
-  await expect(home2.getByRole('button', { name: 'Launch-screen amber' })).toBeVisible()
+  await expect(
+    home2.getByRole('button', { name: 'Launch-screen amber', exact: true }),
+  ).toBeVisible()
   await expect(home2.getByTestId('glass-home-count')).toHaveText('61 of 61')
 
   // One controller, no cache to invalidate: the editor palette lists the same glass (FR-4). Return to

@@ -127,15 +127,22 @@ describe('performance (FR-5)', () => {
   it('runs 10,000 random segment-pair intersections in well under 100ms', () => {
     const rng = makeRng(777)
     const pairs = Array.from({ length: 10_000 }, () => [rng.line(), rng.line()] as const)
-    const t0 = Date.now()
-    for (const [a, b] of pairs) intersect(a, b)
+    // Warm up the same workload, then use the median to avoid counting a
+    // single GC pause or descheduled worker as a sustained regression.
+    function sample() {
+      const t0 = Date.now()
+      for (const [a, b] of pairs) intersect(a, b)
+      return Date.now() - t0
+    }
+    sample()
+    const samples = Array.from({ length: 5 }, sample).sort((a, b) => a - b)
     // Budget is 100ms (FR-5); local runs land ~10ms. Under `--coverage` the V8
     // instrumentation slows this hot loop enough to breach 100ms on shared CI
     // runners (seen: 115ms), so coverage runs (`pnpm test:coverage`, which sets
     // VITEST_COVERAGE) get headroom — the real budget is still enforced by the
     // uninstrumented test step, and intersect.bench.ts measures precisely.
     const budget = coverageRun() ? 400 : 100
-    expect(Date.now() - t0).toBeLessThan(budget)
+    expect(samples[2]).toBeLessThan(budget)
   })
 })
 
