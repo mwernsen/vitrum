@@ -2,7 +2,7 @@
 name: Agent / Review draft PR
 on:
   workflow_run:
-    workflows: ['Agent / Implement issue']
+    workflows: ['Agent / Implement issue', 'Agent / Revise draft PR']
     types: [completed]
     branches: [main]
     conclusion: [success]
@@ -52,6 +52,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pull-requests: read
       issues: read
       contents: read
@@ -64,10 +65,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
+          SOURCE: ${{ github.event.workflow_run.name }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
           REQUESTED: ${{ inputs.pr }}
         run: |
           set -eo pipefail
           repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$SOURCE" == "Agent / Revise draft PR" ]]; then
+            [[ "$TITLE" =~ ^Revise\ PR\ #([0-9]+)\ comment\ ([0-9]+)$ ]] || exit 0
+            REQUESTED="${BASH_REMATCH[1]}"
+            gh api "$repo/actions/runs/$RUN/jobs?per_page=100" |
+              jq -e 'any(.jobs[];.name=="safe_outputs" and .conclusion=="success")' >/dev/null || exit 0
+            RUN=""
+          fi
           matches=$(gh api --paginate "$repo/pulls?state=open&base=main&per_page=100" |
             jq -sc --arg repo "$GITHUB_REPOSITORY" --arg run "$RUN" --arg requested "$REQUESTED" '
               add | map(select(.head.repo.full_name==$repo and .user.login=="github-actions[bot]" and

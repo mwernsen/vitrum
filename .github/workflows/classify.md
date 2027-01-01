@@ -5,7 +5,7 @@ on:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, edited]
   workflow_run:
-    workflows: ['Agent / Implement issue']
+    workflows: ['Agent / Implement issue', 'Agent / Revise draft PR']
     types: [completed]
     branches: [main]
     conclusion: [success]
@@ -36,6 +36,7 @@ jobs:
       (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       pull-requests: read
     outputs:
       pr: ${{ steps.diff.outputs.pr }}
@@ -46,9 +47,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
           RUN: ${{ github.event.workflow_run.id }}
+          SOURCE: ${{ github.event.workflow_run.name }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
+          if [[ "$SOURCE" == "Agent / Revise draft PR" ]]; then
+            [[ "$TITLE" =~ ^Revise\ PR\ #([0-9]+)\ comment\ ([0-9]+)$ ]] || exit 0
+            PR="${BASH_REMATCH[1]}"
+            gh api "$repo/actions/runs/$RUN/jobs?per_page=100" |
+              jq -e 'any(.jobs[];.name=="safe_outputs" and .conclusion=="success")' >/dev/null || exit 0
+            RUN=""
+          fi
           if [[ -n "$RUN" ]]; then
             PR=$(gh api --paginate "$repo/pulls?state=open&base=main&per_page=100" |
               jq -sr --arg repo "$GITHUB_REPOSITORY" --arg run "$RUN" '
@@ -60,6 +70,10 @@ jobs:
           [[ "$PR" =~ ^[1-9][0-9]*$ ]]
           gh api "$repo/pulls/$PR" > pr.json
           jq -e '.state=="open" and .base.ref=="main"' pr.json >/dev/null
+          if [[ "$SOURCE" == "Agent / Revise draft PR" ]]; then
+            jq -e '.head.repo.full_name==env.GITHUB_REPOSITORY and .user.login=="github-actions[bot]" and
+              any(.labels[];.name=="agent:review")' pr.json >/dev/null
+          fi
           gh api --paginate "$repo/pulls/$PR/files?per_page=100" |
             jq -sc 'add | map({filename,previous_filename,status,additions,deletions,patch})' > files.json
           jq -c --slurpfile files files.json '
