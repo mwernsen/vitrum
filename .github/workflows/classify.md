@@ -47,16 +47,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
           RUN: ${{ github.event.workflow_run.id }}
-          SOURCE: ${{ github.event.workflow_run.name }}
+          SOURCE: ${{ github.event.workflow_run.path }}
           TITLE: ${{ github.event.workflow_run.display_title }}
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          if [[ "$SOURCE" == "Agent / Revise draft PR" ]]; then
+          if [[ "$SOURCE" == ".github/workflows/revise.lock.yml" ]]; then
             [[ "$TITLE" =~ ^Revise\ PR\ #([0-9]+)\ comment\ ([0-9]+)$ ]] || exit 0
             PR="${BASH_REMATCH[1]}"
-            gh api "$repo/actions/runs/$RUN/jobs?per_page=100" |
-              jq -e 'any(.jobs[];.name=="safe_outputs" and .conclusion=="success")' >/dev/null || exit 0
+            gh api "$repo/actions/runs/$RUN/jobs?per_page=100" > jobs.json
+            jq -e 'any(.jobs[];.name=="safe_outputs" and .conclusion=="success")' jobs.json >/dev/null || exit 0
             RUN=""
           fi
           if [[ -n "$RUN" ]]; then
@@ -70,7 +70,7 @@ jobs:
           [[ "$PR" =~ ^[1-9][0-9]*$ ]]
           gh api "$repo/pulls/$PR" > pr.json
           jq -e '.state=="open" and .base.ref=="main"' pr.json >/dev/null
-          if [[ "$SOURCE" == "Agent / Revise draft PR" ]]; then
+          if [[ "$SOURCE" == ".github/workflows/revise.lock.yml" ]]; then
             jq -e '.head.repo.full_name==env.GITHUB_REPOSITORY and .user.login=="github-actions[bot]" and
               any(.labels[];.name=="agent:review")' pr.json >/dev/null
           fi

@@ -65,17 +65,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.event.workflow_run.id }}
-          SOURCE: ${{ github.event.workflow_run.name }}
+          SOURCE: ${{ github.event.workflow_run.path }}
           TITLE: ${{ github.event.workflow_run.display_title }}
           REQUESTED: ${{ inputs.pr }}
         run: |
           set -eo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          if [[ "$SOURCE" == "Agent / Revise draft PR" ]]; then
+          if [[ "$SOURCE" == ".github/workflows/revise.lock.yml" ]]; then
             [[ "$TITLE" =~ ^Revise\ PR\ #([0-9]+)\ comment\ ([0-9]+)$ ]] || exit 0
             REQUESTED="${BASH_REMATCH[1]}"
-            gh api "$repo/actions/runs/$RUN/jobs?per_page=100" |
-              jq -e 'any(.jobs[];.name=="safe_outputs" and .conclusion=="success")' >/dev/null || exit 0
+            gh api "$repo/actions/runs/$RUN/jobs?per_page=100" > jobs.json
+            jq -e 'any(.jobs[];.name=="safe_outputs" and .conclusion=="success")' jobs.json >/dev/null || exit 0
             RUN=""
           fi
           matches=$(gh api --paginate "$repo/pulls?state=open&base=main&per_page=100" |

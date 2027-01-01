@@ -31,6 +31,7 @@ safe-outputs:
     report-as-issue: false
   push-to-pull-request-branch:
     target: triggering
+    patch-format: am
     required-author: 'github-actions[bot]'
     required-labels: ['agent:review']
     required-title-prefix: '[Agent] '
