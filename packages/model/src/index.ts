@@ -5,6 +5,14 @@
  * subscribes through a thin adapter and the host supplies file access via `StoragePort`.
  */
 
+export {
+  ConstraintConflict,
+  constraintKey,
+  midpointCandidate,
+  toggleConstraint,
+  type Constraint,
+} from './constraints'
+
 // Domain types
 export {
   createEmptyProject,
@@ -222,7 +230,7 @@ export {
 export { constructionSegmentIds, isOutputSegment, outputSegments } from './network'
 
 // Store
-export { DocumentStore, type ExecuteOptions, type Listener } from './store'
+export { DocumentStore, previewCommand, type ExecuteOptions, type Listener } from './store'
 
 // Persistence
 export {
@@ -292,3 +300,10 @@ export type { OpenedFile, StoragePort } from './storage'
 
 // Autosave
 export { Autosaver, type AutosaverOptions, type Scheduler, type TimerHandle } from './autosave'
+export {
+  pointKey,
+  pointPosition,
+  sketchPoints,
+  type MovablePoint,
+  type SketchPoint,
+} from './sketchPoints'

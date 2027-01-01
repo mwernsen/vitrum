@@ -9,7 +9,13 @@
     highlightSchema,
     planEdit,
   } from '@vitrum/automation'
-  import { createEmptyProject, outputSegments, type Command, type Project } from '@vitrum/model'
+  import {
+    createEmptyProject,
+    previewCommand,
+    outputSegments,
+    type Command,
+    type Project,
+  } from '@vitrum/model'
   import Button from '../components/Button.svelte'
   import type { DocumentController } from './controller.svelte'
   import type { AppHost } from './host'
@@ -60,7 +66,11 @@
     if (!active || controller.readOnly || proposal.before !== controller.doc)
       return reply(proposal.id, { error: 'Panel changed. Inspect again.' })
     if (proposal.history) controller[proposal.history]()
-    else controller.execute(proposal.command)
+    else {
+      controller.execute(proposal.command)
+      if (controller.constraintError)
+        return reply(proposal.id, { error: controller.constraintError })
+    }
     snapshot = controller.doc
     revision = crypto.randomUUID()
     reply(proposal.id, { applied: true, revision, ...proposal.result })
@@ -213,7 +223,7 @@
             colors = plan.colors
           }
         }
-        const after = command.apply(doc)
+        const after = history ? command.apply(doc) : previewCommand(doc, command)
         const view =
           previewOnly ||
           request.type === 'generate_pattern' ||

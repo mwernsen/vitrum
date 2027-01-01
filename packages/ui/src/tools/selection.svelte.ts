@@ -1,3 +1,4 @@
+import { pointKey, type SketchPoint } from '@vitrum/model'
 import { SvelteSet } from 'svelte/reactivity'
 
 /**
@@ -11,6 +12,13 @@ export class SelectionController {
   /** The selected segment ids (reactive via `SvelteSet`). */
   readonly selected = new SvelteSet<string>()
 
+  points = $state.raw<readonly SketchPoint[]>([])
+  pickPoint(p: SketchPoint, additive: boolean) {
+    if (!additive) this.clear()
+    const kept = this.points.filter((q) => pointKey(p) !== pointKey(q))
+    this.points = kept.length === this.points.length ? [...kept, p] : kept
+  }
+
   /** Candidate stack + cursor for click-cycling; reset whenever the click target changes. */
   #cycleCandidates: string[] = []
   #cycleIndex = 0
@@ -20,7 +28,7 @@ export class SelectionController {
   }
 
   get isEmpty(): boolean {
-    return this.selected.size === 0
+    return this.selected.size === 0 && !this.points.length
   }
 
   has(id: string): boolean {
@@ -34,10 +42,12 @@ export class SelectionController {
 
   clear(): void {
     this.#resetCycle()
+    this.points = []
     this.selected.clear()
   }
 
   replace(ids: Iterable<string>): void {
+    this.points = []
     this.selected.clear()
     for (const id of ids) this.selected.add(id)
   }

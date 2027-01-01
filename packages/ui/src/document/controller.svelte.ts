@@ -13,6 +13,7 @@ import {
 import { line, vec2 } from '@vitrum/geometry'
 import {
   Autosaver,
+  ConstraintConflict,
   addSegment,
   constructionSegmentIds,
   createEmptyProject,
@@ -67,6 +68,7 @@ export class DocumentController {
   #saving: Promise<void> | undefined
   #retryAs = false
   recovered = $state(false)
+  constraintError = $state<string | null>(null)
   saveError = $state<string | null>(null)
   recoveryError = $state<string | null>(null)
   lastSaved = $state<Date | null>(null)
@@ -245,6 +247,7 @@ export class DocumentController {
 
   undo = (): void => {
     if (this.readOnly) return
+    this.constraintError = null
     this.#store.undo()
   }
   redo = (): void => {
@@ -259,7 +262,13 @@ export class DocumentController {
    */
   execute = (command: Command, options?: ExecuteOptions): void => {
     if (this.readOnly) return
-    this.#store.execute(command, options)
+    this.constraintError = null
+    try {
+      this.#store.execute(command, options)
+    } catch (e) {
+      if (!(e instanceof ConstraintConflict)) throw e
+      this.constraintError = e.message
+    }
   }
 
   /**
@@ -414,6 +423,7 @@ export class DocumentController {
     this.recovered = recovered
     this.saveError = null
     this.lastSaved = null
+    this.constraintError = null
     this.#store.load(project, { recovered })
   }
 

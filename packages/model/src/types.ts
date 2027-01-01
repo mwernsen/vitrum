@@ -1,5 +1,6 @@
 import type { Arc, CubicBezier, Line, Quad, Vec2 } from '@vitrum/geometry'
 
+import type { Constraint } from './constraints'
 import { defaultTechnique, type TechniqueSettings } from './technique'
 
 /**
@@ -649,6 +650,7 @@ export function defaultQuoteSettings(): QuoteSettings {
 
 /** The whole project. Deeply readonly; produced only by command application and load. */
 export interface Project {
+  readonly constraints: Readonly<Record<string, Constraint>>
   readonly settings: ProjectSettings
   readonly technique: TechniqueSettings
   /**
@@ -743,6 +745,7 @@ export function createEmptyProject(settings: Partial<ProjectSettings> = {}): Pro
     technique: defaultTechnique(),
     segments: {},
     nodes: {},
+    constraints: {},
     glasses: {},
     assignments: {},
     layers: [],

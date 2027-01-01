@@ -12,6 +12,8 @@
   import type { Violation } from '@vitrum/drc'
   import { curveLength, vec2 } from '@vitrum/geometry'
   import {
+    constraintKey,
+    pointKey,
     geometryEndpoints,
     setCameOverride,
     updateRenderSettings,
@@ -33,6 +35,7 @@
   import type { SelectionController } from '../tools/selection.svelte'
 
   import type { LegendEntry } from './NumberingPanel.svelte'
+  import { pointLabel } from '../tools/relations'
   import PieceInspector from './PieceInspector.svelte'
   import type { ViewMode } from './viewmode'
 
@@ -132,6 +135,7 @@
     selectedSegments.length === 1 ? selectedSegments[0]! : null,
   )
   const hasGuide = $derived(selectedSegments.some((s) => s.role === 'construction'))
+  const points = $derived(edit?.selectedPoints ?? [])
   const segmentSelected = $derived(!!edit && !!selection && selectedSegments.length > 0)
 
   const selectedBar = $derived(reinforce?.selectedBar() ?? null)
@@ -149,7 +153,7 @@
   ]
 
   const nothingSelected = $derived(
-    !pieceSelected && !segmentSelected && !barSelected && !refSelected,
+    !points.length && !pieceSelected && !segmentSelected && !barSelected && !refSelected,
   )
 
   // Violations touching the one selected piece, most severe first (the engine already orders them).
@@ -169,6 +173,12 @@
     if (barSelected) return 'Reinforcement bar'
     if (pieceSelected)
       return selectedPieceList.length === 1 ? 'Piece' : `${selectedPieceList.length} pieces`
+    if (points.length)
+      return selectedSegments.length
+        ? 'Point and edge'
+        : points.length === 1
+          ? pointLabel(points[0]!.point)
+          : points.length + ' points'
     if (segmentSelected && hasGuide) return single ? 'Guide' : `${selectedSegments.length} items`
     if (segmentSelected) return single ? 'Segment' : `${selectedSegments.length} lines`
     return (
@@ -527,6 +537,48 @@
         issues={pieceViolations}
         {onQuickFix}
       />
+    {:else if points.length && edit}
+      <div class="pad">
+        {#each points as { point, at } (pointKey(point))}
+          <h3>{pointLabel(point)}</h3>
+          <div class="pair">
+            {#each ['x', 'y'] as axis (axis)}
+              {@const x = axis === 'x'}
+              <label class="position"
+                >{axis.toUpperCase()} ({unit})
+                <input
+                  type="number"
+                  step="any"
+                  readonly={point.kind === 'midpoint'}
+                  value={show(x ? at.x : at.y)}
+                  onchange={(e) => {
+                    const n = e.currentTarget.valueAsNumber
+                    if (point.kind !== 'midpoint' && Number.isFinite(n))
+                      edit?.movePoint(
+                        point,
+                        x ? vec2(toMillimetres(n, unit), at.y) : vec2(at.x, toMillimetres(n, unit)),
+                      )
+                  }}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                  }}
+                />
+              </label>
+            {/each}
+          </div>
+        {/each}
+        {#if points.length === 1 && !selectedSegments.length}<p class="hint">
+            Shift-click another point to align them, or a straight edge to use its midpoint.
+          </p>{/if}
+        {#if edit.options.some((o) => o.enabled)}
+          <h3>Existing relations</h3>
+          {#each edit.options.filter((o) => o.enabled) as option (constraintKey(option.rule))}
+            <Button size="sm" variant="ghost" onclick={() => edit?.constrain(option.rule)}
+              >Remove {option.label}</Button
+            >
+          {/each}
+        {/if}
+      </div>
     {:else if segmentSelected && hasGuide}
       <div class="pad">
         <Button size="sm" variant="ghost" onclick={() => edit?.deleteSelection()}>
@@ -599,6 +651,16 @@
           </dl>
         {/if}
 
+        {#if viewMode === 'design' && single && edit}
+          {#if single.geometry.kind === 'line'}<p class="hint">
+              Select an endpoint to fix it, or Shift-click a point to centre it on this edge.
+            </p>{/if}
+          {#each edit.options.filter((o) => o.enabled) as option (constraintKey(option.rule))}
+            <Button size="sm" variant="ghost" onclick={() => edit?.constrain(option.rule)}
+              >Remove {option.label}</Button
+            >
+          {/each}
+        {/if}
         {#if single && leadMode && doc && execute}
           <h3>Came</h3>
           <div class="fields">

@@ -45,7 +45,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Select',
     key: 'Esc',
     icon: MousePointer2,
-    hint: 'Click a line or guide to select it. Drag to marquee-select.',
+    hint: 'Click a point or edge. Shift-click to add a reference. Drag to marquee-select.',
   },
   {
     id: 'line',

@@ -1,3 +1,4 @@
+import { validateConstraints } from './constraints'
 import { synthesizeNodes } from './nodes'
 import { defaultTechnique, type TechniqueKind, type TechniqueSettings } from './technique'
 import {
@@ -33,7 +34,7 @@ import {
  * a clear, actionable error rather than importing a shape we don't understand; a file
  * from an older schema is upgraded by running the registered forward migrations in order.
  */
-export const CURRENT_SCHEMA_VERSION = 17
+export const CURRENT_SCHEMA_VERSION = 18
 
 /** On-disk envelope. `project` is the plain-JSON form of a `Project`. */
 export interface VitrumFile {
@@ -419,6 +420,10 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateV14ToV15,
   migrateV15ToV16,
   migrateV16ToV17,
+  {
+    from: 17,
+    migrate: ({ project }) => ({ schemaVersion: 18, project: { ...project, constraints: {} } }),
+  },
 ]
 
 /** Thrown when a file was written by a newer Vitrum than this build can read (FR-4). */
@@ -468,6 +473,7 @@ export function deserialize(text: string, migrations: readonly Migration[] = MIG
     current = upgraded
   }
 
+  validateConstraints(current.project)
   return current.project
 }
 

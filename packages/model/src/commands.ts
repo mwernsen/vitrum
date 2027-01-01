@@ -485,15 +485,26 @@ export function splitSegmentAtNode(
         role: seg.role,
         endpoints: [midNodeId, seg.endpoints[1]],
       }
-      return patchNetwork(
+      const split = patchNetwork(
         {
           setNodes: { [midNodeId]: { pos: mid } },
           setSegments: { [segmentId]: seg1, [newSegmentId]: seg2 },
         },
         'splitSegmentAtNode',
       ).apply(doc)
+      const inherited = Object.values(doc.constraints).filter(
+        (r) => 'segment' in r && r.segment === segmentId,
+      )
+      if (!inherited.length) return split
+      const constraints = { ...doc.constraints }
+      for (const rule of inherited)
+        if ('segment' in rule)
+          constraints[rule.kind + ':' + newSegmentId] = { ...rule, segment: newSegmentId }
+      return { ...split, constraints }
     },
     invert: (before) => {
+      if (Object.values(before.constraints).some((r) => 'segment' in r && r.segment === segmentId))
+        return replaceProject(before)
       const original = before.segments[segmentId]
       if (!original)
         throw new Error(`splitSegmentAtNode.invert: segment ${segmentId} does not exist`)
@@ -597,7 +608,12 @@ function transformPatch(
   // Unselected segments sharing a moved node let just that endpoint follow, so the weld
   // stretches rather than tears (an unselected arc demotes but keeps its interior shape).
   const moves = new Map<NodeId, Vec2>()
-  for (const id of touched) moves.set(id, setNodes[id]!.pos)
+  // An unchanged pivot must not demote an unselected incident arc.
+  for (const id of touched) {
+    const from = doc.nodes[id]!.pos
+    const to = setNodes[id]!.pos
+    if (!Object.is(from.x, to.x) || !Object.is(from.y, to.y)) moves.set(id, to)
+  }
   const noRemap = new Map<NodeId, NodeId>()
   for (const seg of Object.values(doc.segments)) {
     if (selected.has(seg.id)) continue

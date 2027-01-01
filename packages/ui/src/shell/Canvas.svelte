@@ -13,6 +13,7 @@
   import type { BBox, Vec2 } from '@vitrum/geometry'
   import { vec2 } from '@vitrum/geometry'
   import type { Glass, GlassId, PieceId, ReinforcementBar, Segment } from '@vitrum/model'
+  import ConstraintControls from './ConstraintControls.svelte'
   import Camera from 'lucide-svelte/icons/camera'
   import { onMount } from 'svelte'
 
@@ -482,6 +483,7 @@
             {
               selected,
               nodeMarkers: edit.nodeMarkers,
+              constraintMarkers: edit.constraintMarkers,
               bezierHandles: edit.bezierHandles,
               handles: edit.handles,
               bbox: edit.selectionBBox,
@@ -567,6 +569,7 @@
     void edit?.preview
     void edit?.selectionBBox
     void edit?.handles
+    void edit?.constraintMarkers
     void edit?.nodeMarkers
     void edit?.bezierHandles
     void segments
@@ -706,6 +709,7 @@
   }
 
   function handlePointerDown(event: PointerEvent) {
+    if (event.target instanceof Element && event.target.closest('[role="toolbar"]')) return
     // preventDefault below suppresses native focus transfer. Otherwise Enter
     // clicks the last toolbar button and restarts the in-progress gesture.
     if (event.button === 0) stackEl.focus({ preventScroll: true })
@@ -751,12 +755,16 @@
     // Left button in select mode drives selection / editing (F-013).
     if (event.button === 0 && editing()) {
       updateSnap(event)
-      edit!.pointerDown(localPoint(event), mods(event))
+      edit!.pointerDown(localPoint(event), {
+        ...mods(event),
+        shift: event.shiftKey || event.ctrlKey || event.metaKey,
+      })
       event.preventDefault()
     }
   }
 
   function handlePointerMove(event: PointerEvent) {
+    if (event.target instanceof Element && event.target.closest('[role="toolbar"]')) return
     const point = localPoint(event)
     viewport.setCursor(point)
     // Remember mouse focus before keydown changes :focus-visible. A tabbed-to
@@ -788,6 +796,7 @@
   }
 
   function handlePointerUp(event: PointerEvent) {
+    if (event.target instanceof Element && event.target.closest('[role="toolbar"]')) return
     if (imageDrag?.pointer === event.pointerId) {
       imageDrag.controller.previewMove(screenToWorld(viewport.transform, localPoint(event)))
       imageDrag.controller.finishMove()
@@ -818,6 +827,7 @@
   }
 
   function handlePointerLeave() {
+    if (edit) edit.hover = null
     pointerButton = null
     viewport.setCursor(null)
     snap?.clear()
@@ -851,6 +861,7 @@
   }
 
   function handleDblClick(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('[role="toolbar"]')) return
     if (placement?.canMoveAt(screenToWorld(viewport.transform, localPoint(event)))) return
     // Double-click finishes a polyline chain (the second click already placed the point).
     if (drawing()) {
@@ -1062,6 +1073,19 @@
           <Camera size={16} strokeWidth={1.8} />
           <span>Capture</span>
         </button>
+      {/if}
+      {#if editing() && edit && edit.options.length && !edit.preview && !edit.draggingPoint}
+        {@const at = edit.selectedPoints[0]?.at ?? edit.selectionBBox?.min}
+        {#if at}
+          {@const pos = worldToScreen(viewport.transform, at)}
+          <ConstraintControls
+            {edit}
+            x={pos.x}
+            y={pos.y}
+            width={viewport.width}
+            height={viewport.height}
+          />
+        {/if}
       {/if}
       {#if tools?.offsetReadout && !tools.numericBuffer && !readOnlyView()}
         <output class="numeric" aria-label="Offset distance">{tools.offsetReadout}</output>

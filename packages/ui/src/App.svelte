@@ -302,6 +302,12 @@
       <Button onclick={() => void controller.saveAs()}>Save a copy</Button>
     {/if}
   </div>
+{:else if screen === 'editor' && controller.constraintError}
+  <div class="storage-notice" role="alert">
+    {controller.constraintError}<Button onclick={() => (controller.constraintError = null)}
+      >Dismiss</Button
+    >
+  </div>
 {/if}
 <DebugPalette {controller} />
 {#if host.mcpSetup}

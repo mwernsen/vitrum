@@ -1,5 +1,6 @@
+import { SvelteMap } from 'svelte/reactivity'
 import { makeViewport } from '@vitrum/core'
-import { arc, line, vec2 } from '@vitrum/geometry'
+import { arc, cubic, line, vec2 } from '@vitrum/geometry'
 import { DocumentStore, addSegments, weldSegments, type Project } from '@vitrum/model'
 import { describe, expect, it } from 'vitest'
 
@@ -29,11 +30,14 @@ function setup() {
   store.execute(addSegments(segments))
   snap.updateScene(Object.values(store.document.segments))
 
+  // Mirror the reactive project read supplied by DocumentController, including undo/redo.
+  const current = new SvelteMap([['doc', store.document]])
+  store.subscribe(() => current.set('doc', store.document))
   const edit = new EditController({
     viewport,
     selection,
     snap,
-    getDoc: () => store.document,
+    getDoc: () => current.get('doc')!,
     execute: (c, o) => store.execute(c, o),
   })
   return { edit, selection, store, viewport, snap, segments }
@@ -190,4 +194,165 @@ describe('EditController selection', () => {
     // The horizontal line 0..100 mirrored about x=50 maps (0,0)→(100,0) and (100,0)→(0,0).
     expect(seg.geometry.kind).toBe('line')
   })
+})
+
+it('offers midpoint for edge then centre, cycles coincident points and coalesces centre drags', () => {
+  const { edit, selection, store } = setup()
+  const { segments } = weldSegments([
+    { geometry: arc(vec2(150, 80), 12, 0, Math.PI * 2), role: 'lead' },
+  ])
+  store.execute(addSegments(segments))
+  const click = (x: number, y: number, shift = false) => {
+    edit.pointerDown(vec2(x, y), { shift, alt: false })
+    edit.pointerUp(vec2(x, y), { shift, alt: false })
+  }
+  click(25, 0)
+  click(150, 80, true)
+  expect(edit.options.map((o) => o.label)).toEqual(['Midpoint'])
+  edit.constrain(edit.options[0]!.rule)
+  const center = () => store.document.segments[segments[0]!.id]!.geometry
+  expect(center()).toMatchObject({ center: vec2(50, 0) })
+  store.undo()
+  selection.clear()
+  edit.pointerDown(vec2(150, 80), mods)
+  edit.pointerMove(vec2(130, 70), mods)
+  edit.pointerMove(vec2(100, 80), mods)
+  edit.pointerUp(vec2(100, 80), mods)
+  expect(center()).toMatchObject({ center: vec2(100, 80) })
+  store.undo()
+  expect(center()).toMatchObject({ center: vec2(150, 80) })
+  store.redo()
+  expect(center()).toMatchObject({ center: vec2(100, 80) })
+  selection.clear()
+  click(100, 80)
+  expect(selection.points[0]?.kind).toBe('node')
+  click(100, 80)
+  expect(selection.points[0]?.kind).toBe('center')
+})
+
+it('offers two-point relations without treating two selected edges as a midpoint', () => {
+  const { edit, selection, segments } = setup()
+  selection.replace(segments.map((s) => s.id))
+  expect(edit.options).toEqual([])
+  edit.pointerDown(vec2(0, 0), mods)
+  edit.pointerUp(vec2(0, 0), mods)
+  expect(selection.selected.size).toBe(0)
+  expect(edit.options.map((o) => o.label)).toEqual(['Fix'])
+  edit.pointerDown(vec2(100, 80), { ...mods, shift: true })
+  expect(edit.options.map((o) => o.label)).toEqual(['Coincident', 'Horizontal', 'Vertical'])
+})
+
+it.each([Math.PI * 2, Math.PI])(
+  'resizes a midpoint-constrained circular span of sweep %s by its edge',
+  (sweep) => {
+    const { edit, store, segments, selection } = setup()
+    const [a, b] = segments[0]!.endpoints
+    const span = weldSegments([{ geometry: arc(vec2(50, 0), 20, 0, sweep), role: 'lead' }])
+      .segments[0]!
+    store.execute(addSegments([span]))
+    edit.constrain({
+      kind: 'relation',
+      relation: 'coincident',
+      point: { kind: 'center', id: span.id },
+      target: { kind: 'midpoint', a, b },
+    })
+    const geometry = () => store.document.segments[span.id]!.geometry
+    edit.pointerDown(vec2(50, 20), mods)
+    edit.pointerMove(vec2(50, 35), mods)
+    edit.pointerUp(vec2(50, 35), mods)
+    expect(geometry()).toMatchObject({ kind: 'arc', center: vec2(50, 0), radius: 35 })
+    store.undo()
+    expect(geometry()).toMatchObject({ radius: 20 })
+    store.redo()
+    expect(geometry()).toMatchObject({ radius: 35 })
+    selection.replace([span.id])
+    const handle = edit.handles.find((h) => h.id === 'se')!.world
+    const end = vec2(50 + 2 * (handle.x - 50), 2 * handle.y)
+    edit.pointerDown(handle, mods)
+    edit.pointerMove(end, mods)
+    edit.pointerUp(end, mods)
+    expect(geometry()).toMatchObject({ kind: 'arc', center: vec2(50, 0), radius: 70 })
+  },
+)
+
+it('slides a horizontal endpoint along the free axis when the other end is fixed', () => {
+  const { edit, store, segments } = setup()
+  const s = segments[0]!
+  const [a, b] = s.endpoints
+  edit.constrain({ kind: 'fixed', node: a, at: vec2(0, 0) })
+  edit.constrain({ kind: 'horizontal', segment: s.id })
+  edit.movePoint({ kind: 'node', id: b }, vec2(135, 45))
+  expect(store.document.nodes[b]!.pos).toEqual(vec2(135, 0))
+  expect(store.document.nodes[a]!.pos).toEqual(vec2(0, 0))
+})
+
+it('scales a welded selection around a fixed corner', () => {
+  const { edit, store, segments, selection } = setup()
+  edit.constrain({ kind: 'fixed', node: segments[0]!.endpoints[0], at: vec2(0, 0) })
+  selection.replace(segments.map((s) => s.id))
+  edit.scaleBy(2)
+  expect(store.document.segments[segments[1]!.id]!.geometry).toMatchObject({
+    a: vec2(200, 0),
+    b: vec2(200, 160),
+  })
+})
+
+it('stretches perpendicular to a fixed side and leaves its two anchors intact', () => {
+  const { edit, store, segments, selection } = setup()
+  for (const node of segments[0]!.endpoints)
+    edit.constrain({ kind: 'fixed', node, at: store.document.nodes[node]!.pos })
+  selection.replace(segments.map((s) => s.id))
+  edit.pointerDown(vec2(100, 50), mods)
+  edit.pointerMove(vec2(135, 75), mods)
+  edit.pointerUp(vec2(135, 75), mods)
+  expect(store.document.segments[segments[1]!.id]!.geometry).toMatchObject({
+    a: vec2(100, 0),
+    b: vec2(100, 120),
+  })
+})
+
+it('preserves a pinned Bézier endpoint and scales its control points', () => {
+  const { edit, store, selection } = setup()
+  const p = vec2(200, 100)
+  const span = weldSegments([
+    { geometry: cubic(p, vec2(210, 115), vec2(220, 120), vec2(230, 110)), role: 'lead' },
+  ]).segments[0]!
+  store.execute(addSegments([span]))
+  edit.constrain({ kind: 'fixed', node: span.endpoints[0], at: p })
+  selection.replace([span.id])
+  edit.scaleBy(2)
+  expect(store.document.segments[span.id]!.geometry).toEqual(
+    cubic(p, vec2(220, 130), vec2(240, 140), vec2(260, 120)),
+  )
+})
+
+it('drags an arc endpoint about a pinned centre without converting it to curves', () => {
+  const { edit, store } = setup()
+  const center = vec2(150, 80)
+  const span = weldSegments([{ geometry: arc(center, 20, 0, Math.PI / 2), role: 'lead' }])
+    .segments[0]!
+  store.execute(addSegments([span]))
+  edit.constrain({ kind: 'pin', point: { kind: 'center', id: span.id }, at: center })
+  edit.movePoint({ kind: 'node', id: span.endpoints[0] }, vec2(150, 110))
+  expect(store.document.segments[span.id]!.geometry).toMatchObject({
+    kind: 'arc',
+    center,
+    radius: 30,
+  })
+  expect(store.document.nodes[span.endpoints[0]]!.pos).toEqual(vec2(150, 110))
+})
+
+it('preserves an adjacent arc when scaling a line at their stationary weld', () => {
+  const { edit, store, selection } = setup()
+  const pivot = vec2(180, 100)
+  const { segments } = weldSegments([
+    { geometry: line(pivot, vec2(220, 100)), role: 'lead' },
+    { geometry: arc(vec2(160, 100), 20, 0, Math.PI / 2), role: 'lead' },
+  ])
+  store.execute(addSegments(segments))
+  edit.constrain({ kind: 'fixed', node: segments[0]!.endpoints[0], at: pivot })
+  selection.replace([segments[0]!.id])
+  edit.scaleBy(2)
+  expect(store.document.segments[segments[1]!.id]!.geometry).toEqual(segments[1]!.geometry)
+  expect(store.document.segments[segments[0]!.id]!.geometry).toEqual(line(pivot, vec2(260, 100)))
 })

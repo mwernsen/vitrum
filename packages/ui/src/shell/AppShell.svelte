@@ -25,6 +25,7 @@
   } from '@vitrum/geometry'
   import {
     addSegments,
+    pointPosition,
     createEmptyProject,
     defaultBomSettings,
     defaultQuoteSettings,
@@ -239,6 +240,7 @@
   $effect(() => {
     const doc = controller?.doc
     if (!doc) return
+    if (selection.points.some((p) => !pointPosition(doc, p))) selection.clear()
     for (const id of selection.selected) {
       const segment = doc.segments[id]
       if (!segment || (!viewport.guidesVisible && segment.role === 'construction')) {

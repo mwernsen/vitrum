@@ -2,12 +2,10 @@ import {
   buildPickScene,
   marqueeMode,
   marqueeSelect,
-  pickNode,
   pickSegments,
   screenToWorld,
   worldToScreen,
   type MarqueeMode,
-  type NodeTarget,
 } from '@vitrum/core'
 import {
   bboxOf,
@@ -24,6 +22,13 @@ import {
   type Vec2,
 } from '@vitrum/geometry'
 import {
+  pointPosition,
+  pointKey,
+  sketchPoints,
+  toggleConstraint,
+  type Constraint,
+  type SketchPoint,
+  type MovablePoint,
   addSegments,
   moveNode,
   removeSegments,
@@ -38,6 +43,8 @@ import {
   type Segment,
 } from '@vitrum/model'
 
+import { editFreedom } from './editFreedom'
+import { relationOptions } from './relations'
 import type { ViewportController } from '../canvas/viewport.svelte'
 
 import type { SelectionController } from './selection.svelte'
@@ -83,10 +90,12 @@ type Drag =
        */
       readonly deferred: boolean
     }
-  | { readonly kind: 'move'; start: Vec2; ids: string[] }
+  | { readonly kind: 'move'; start: Vec2; ids: string[]; freedom: ReturnType<typeof editFreedom> }
   | {
       readonly kind: 'node'
-      nodeId: string
+      point: MovablePoint
+      start: Vec2
+      moved: boolean
       key: string
       resolve: (world: Vec2) => Vec2
     }
@@ -99,6 +108,7 @@ type Drag =
     }
   | {
       readonly kind: 'transform'
+      freedom: ReturnType<typeof editFreedom>
       handle: HandleId
       center: Vec2
       anchor: Vec2
@@ -170,6 +180,71 @@ export class EditController {
     return box
   })
 
+  draggingPoint = $state(false)
+  hover = $state.raw<SketchPoint | null>(null)
+  availablePoints = $derived.by(() => {
+    const doc = this.#host.getDoc()
+    const found: Record<string, { point: SketchPoint; at: Vec2 }> = {}
+    for (const s of Object.values(doc.segments))
+      for (const point of sketchPoints(s)) {
+        const at = pointPosition(doc, point)
+        if (at) found[pointKey(point)] = { point, at }
+      }
+    return Object.values(found)
+  })
+  selectedPoints = $derived.by(() =>
+    this.sel.points.flatMap((point) => {
+      const at = pointPosition(this.#host.getDoc(), point)
+      return at ? [{ point, at }] : []
+    }),
+  )
+  options = $derived.by(() => {
+    const doc = this.#host.getDoc()
+    return relationOptions(
+      doc,
+      this.sel.points,
+      [...this.sel.selected].flatMap((id) => doc.segments[id] ?? []),
+    )
+  })
+  constrain(rule: Constraint) {
+    this.#host.execute(toggleConstraint(rule))
+  }
+  constraintMarkers = $derived.by(() => {
+    const doc = this.#host.getDoc()
+    const marks: { at: Vec2; label: string; selected?: boolean; hovered?: boolean }[] = []
+    for (const { point, at } of this.availablePoints) {
+      const selected = this.sel.points.some((p) => pointKey(p) === pointKey(point))
+      const hovered = this.hover && pointKey(this.hover) === pointKey(point)
+      if (
+        selected ||
+        hovered ||
+        point.kind === 'center' ||
+        (point.kind === 'midpoint' && this.sel.points.length)
+      ) {
+        marks.push({
+          at,
+          label:
+            point.kind === 'center' ? 'Centre' : point.kind === 'midpoint' ? 'Midpoint' : 'Point',
+          selected,
+          hovered: !!hovered,
+        })
+      }
+    }
+    for (const id of this.sel.selected) {
+      const s = doc.segments[id]
+      if (s?.geometry.kind !== 'line') continue
+      const { a, b } = s.geometry
+      for (const kind of ['horizontal', 'vertical']) {
+        if (doc.constraints[kind + ':' + id])
+          marks.push({
+            at: vec2((a.x + b.x) / 2, (a.y + b.y) / 2),
+            label: kind === 'horizontal' ? 'H' : 'V',
+          })
+      }
+    }
+    return marks
+  })
+
   /** Endpoint node markers for the selection (world positions). */
   nodeMarkers = $derived.by<Vec2[]>(() => {
     const doc = this.#host.getDoc()
@@ -204,7 +279,7 @@ export class EditController {
   /** Transform handles around the selection bbox (world positions), or empty. */
   handles = $derived.by<Handle[]>(() => {
     const box = this.selectionBBox
-    if (!box) return []
+    if (!box || this.sel.points.length) return []
     const { min, max } = box
     const cx = (min.x + max.x) / 2
     const rotateWorld = vec2(cx, min.y - ROTATE_OFFSET_PX / this.vp.transform.scale)
@@ -222,22 +297,21 @@ export class EditController {
   pointerDown(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
 
-    // 1. Transform handles (screen-space hit, fixed px).
+    const point = this.#hitPoint(world, mods.shift, true)
+    if (point) {
+      this.sel.pickPoint(point, mods.shift)
+      this.hover = null
+      if (!mods.shift && point.kind !== 'midpoint') this.#beginNodeDrag(point, screen)
+      return
+    }
     const handle = this.#hitHandle(screen)
-    if (handle && !this.sel.isEmpty) {
+    if (handle && this.sel.selected.size && !mods.shift) {
       this.#beginTransform(handle, world)
       return
     }
-    // 2. Bézier handle of a single selected cubic.
     const bez = this.#hitBezierHandle(screen)
     if (bez) {
       this.#beginHandleDrag(bez.segId, bez.which)
-      return
-    }
-    // 3. A node of a selected segment.
-    const node = this.#hitSelectedNode(world)
-    if (node) {
-      this.#beginNodeDrag(node.id)
       return
     }
     // 4. A segment under the cursor.
@@ -268,6 +342,7 @@ export class EditController {
   pointerMove(screen: Vec2, _mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
     const drag = this.#drag
+    if (drag.kind === 'none') this.hover = this.#hitPoint(world, _mods.shift, false)
     switch (drag.kind) {
       case 'marquee': {
         drag.to = world
@@ -279,22 +354,24 @@ export class EditController {
         if (distance(startScreen, screen) >= MOVE_THRESHOLD_PX) {
           // The whole selection moves, not just the segment under the cursor.
           const ids = [...this.sel.selected]
-          this.#drag = { kind: 'move', start: drag.start, ids }
+          const freedom = editFreedom(this.#host.getDoc(), ids)
+          this.#drag = { kind: 'move', start: drag.start, ids, freedom }
           this.preview = {
-            transform: translation(world.x - drag.start.x, world.y - drag.start.y),
+            transform: freedom.drag(drag.start, world),
             ids,
           }
         }
         break
       }
       case 'move': {
-        const delta = vec2(world.x - drag.start.x, world.y - drag.start.y)
-        this.preview = { transform: translation(delta.x, delta.y), ids: drag.ids }
+        this.preview = { transform: drag.freedom.drag(drag.start, world), ids: drag.ids }
         break
       }
       case 'node': {
-        const snapped = drag.resolve(world)
-        this.#host.execute(moveNode(drag.nodeId, snapped), { coalesceKey: drag.key })
+        if (!drag.moved && distance(drag.start, screen) < MOVE_THRESHOLD_PX) return
+        this.draggingPoint = true
+        drag.moved = true
+        this.movePoint(drag.point, drag.resolve(world), drag.key)
         break
       }
       case 'handle': {
@@ -311,6 +388,7 @@ export class EditController {
   pointerUp(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
     const drag = this.#drag
+    this.draggingPoint = false
     this.#drag = { kind: 'none' }
     switch (drag.kind) {
       case 'marquee': {
@@ -355,6 +433,7 @@ export class EditController {
   /** Double-click a segment to insert a node there (split via F-010). */
   doubleClick(screen: Vec2): void {
     const world = screenToWorld(this.vp.transform, screen)
+    if (this.#hitPoint(world, false, false)) return
     const hit = this.clickHits(world)[0]
     if (!hit || this.#host.getDoc().segments[hit.id]?.role === 'construction') return
     const selected = this.sel.single
@@ -403,21 +482,29 @@ export class EditController {
   // --- Actions (also called from the inspector) ------------------------------
 
   deleteSelection(): boolean {
-    if (this.sel.isEmpty) return false
+    if (!this.sel.selected.size || this.sel.points.length) return false
     this.#host.execute(removeSegments([...this.sel.selected]))
     this.sel.clear()
     return true
   }
 
   nudge(dx: number, dy: number): boolean {
+    if (this.sel.points.length) {
+      const item = this.selectedPoints[0]
+      if (item && this.sel.points.length === 1 && item.point.kind !== 'midpoint')
+        this.movePoint(item.point, vec2(item.at.x + dx, item.at.y + dy))
+      return true
+    }
     if (this.sel.isEmpty) return false
-    this.#host.execute(transformSegments([...this.sel.selected], translation(dx, dy)))
+    const ids = [...this.sel.selected]
+    const t = editFreedom(this.#host.getDoc(), ids).move(dx, dy)
+    if (!isIdentity(t)) this.#host.execute(transformSegments(ids, t))
     return true
   }
 
   /** Duplicate the selection with an offset; the copies (with independent nodes) become selected. */
   duplicate(): void {
-    if (this.sel.isEmpty) return
+    if (!this.sel.selected.size || this.sel.points.length) return
     const doc = this.#host.getDoc()
     const off = this.#step()
     const nodeRemap: Record<string, string> = {}
@@ -449,7 +536,8 @@ export class EditController {
   rotateBy(deg: number): void {
     const box = this.selectionBBox
     if (!box || this.sel.isEmpty) return
-    const center = vec2((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2)
+    const freedom = editFreedom(this.#host.getDoc(), [...this.sel.selected])
+    const center = freedom.anchor(vec2((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2))
     this.#host.execute(
       transformSegments([...this.sel.selected], rotation((deg * Math.PI) / 180, center)),
     )
@@ -458,13 +546,19 @@ export class EditController {
   scaleBy(factor: number): void {
     const box = this.selectionBBox
     if (!box || this.sel.isEmpty || factor === 0) return
-    const center = vec2((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2)
+    const freedom = editFreedom(this.#host.getDoc(), [...this.sel.selected])
+    if (
+      (freedom.x.blocked && freedom.y.blocked) ||
+      (freedom.uniform && (freedom.x.blocked || freedom.y.blocked))
+    )
+      return
+    const center = freedom.anchor(vec2((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2))
     this.#host.execute(
       transformSegments(
         [...this.sel.selected],
         compose(
           translation(center.x, center.y),
-          scaling(factor),
+          scaling(freedom.x.blocked ? 1 : factor, freedom.y.blocked ? 1 : factor),
           translation(-center.x, -center.y),
         ),
       ),
@@ -474,7 +568,9 @@ export class EditController {
   mirror(axis: 'horizontal' | 'vertical'): void {
     const box = this.selectionBBox
     if (!box || this.sel.isEmpty) return
-    const center = vec2((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2)
+    const freedom = editFreedom(this.#host.getDoc(), [...this.sel.selected])
+    if (axis === 'horizontal' ? freedom.x.blocked : freedom.y.blocked) return
+    const center = freedom.anchor(vec2((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2))
     // "Horizontal" mirror flips left↔right (reflect across the vertical axis through the centre).
     const t =
       axis === 'horizontal'
@@ -487,7 +583,7 @@ export class EditController {
   setEndpoint(segId: string, which: 0 | 1, world: Vec2): void {
     const seg = this.#host.getDoc().segments[segId]
     if (!seg) return
-    this.#host.execute(moveNode(seg.endpoints[which], world))
+    this.movePoint({ kind: 'node', id: seg.endpoints[which] }, world)
   }
 
   // --- internals -------------------------------------------------------------
@@ -496,17 +592,66 @@ export class EditController {
     return this.vp.grid.minor
   }
 
-  #beginNodeDrag(nodeId: string): void {
+  movePoint(point: MovablePoint, to: Vec2, key?: string) {
     const doc = this.#host.getDoc()
-    // Exclude the segments incident to this node so it never snaps to its own moving endpoints.
+    const at = pointPosition(doc, point)
+    if (!at) return
+    const arcIds = Object.values(doc.segments)
+      .filter(
+        (s) =>
+          s.geometry.kind === 'arc' &&
+          (point.kind === 'center' ? s.id === point.id : s.endpoints.includes(point.id)),
+      )
+      .map((s) => s.id)
+    const freedom = editFreedom(doc, [], point)
+    const delta = freedom.move(to.x - at.x, to.y - at.y)
+    to = vec2(at.x + delta.e, at.y + delta.f)
+    if (isIdentity(delta)) return
+    if (!arcIds.length) {
+      this.#host.execute(moveNode(point.id, to), key ? { coalesceKey: key } : {})
+      return
+    }
+    // Resolve against the supplied snapshot, so the final drag command also
+    // replays from the pre-drag position after undo.
+    const transformTo = (d: Project) => {
+      const from = pointPosition(d, point)!
+      const group = editFreedom(d, arcIds)
+      // A free point on a span with a stationary pivot can change both
+      // angle and distance. Apply the same similarity to welded spans.
+      if (group.x.locked && group.y.locked && !group.x.blocked && !group.y.blocked) {
+        const pivot = group.anchor(from)
+        const angle = (v: Vec2) => Math.atan2(v.y - pivot.y, v.x - pivot.x)
+        const scale = group.radialScale(from, to, pivot)
+        if (distance(to, pivot) < 1e-8 || distance(from, pivot) < 1e-8)
+          return transformSegments(arcIds, scaling(1))
+        return transformSegments(arcIds, compose(rotation(angle(to) - angle(from), pivot), scale))
+      }
+      return transformSegments(arcIds, group.move(to.x - from.x, to.y - from.y))
+    }
+    const kind = 'translate:' + pointKey(point)
+    this.#host.execute(
+      {
+        kind,
+        apply: (d) => transformTo(d).apply(d),
+        invert: (d) => transformTo(d).invert(d),
+        merge: (next) => (next.kind === kind ? next : undefined),
+      },
+      key ? { coalesceKey: key } : {},
+    )
+  }
+
+  #beginNodeDrag(point: MovablePoint, start: Vec2): void {
+    const doc = this.#host.getDoc()
     const exclude = Object.values(doc.segments)
-      .filter((seg) => seg.endpoints[0] === nodeId || seg.endpoints[1] === nodeId)
+      .filter((s) => (point.kind === 'center' ? s.id === point.id : s.endpoints.includes(point.id)))
       .map((seg) => seg.id)
     const resolve = this.#host.snap.buildEditResolver(exclude)
     this.#drag = {
       kind: 'node',
-      nodeId,
-      key: `edit-node-${nodeId}-${this.#dragSeq++}`,
+      point,
+      start,
+      moved: false,
+      key: 'edit-point-' + pointKey(point) + '-' + this.#dragSeq++,
       resolve: (w) => resolve(w).world,
     }
   }
@@ -540,8 +685,17 @@ export class EditController {
     }
     const origin =
       handle === 'rotate' ? this.handles.find((h) => h.id === 'rotate')!.world : corners[handle]
-    const anchor = handle === 'rotate' ? center : corners[opposite[handle]]
-    this.#drag = { kind: 'transform', handle, center, anchor, origin, ids: [...this.sel.selected] }
+    const freedom = editFreedom(this.#host.getDoc(), [...this.sel.selected])
+    const anchor = freedom.anchor(handle === 'rotate' ? center : corners[opposite[handle]])
+    this.#drag = {
+      kind: 'transform',
+      freedom,
+      handle,
+      center: freedom.anchor(center),
+      anchor,
+      origin,
+      ids: [...this.sel.selected],
+    }
     void world
   }
 
@@ -557,6 +711,7 @@ export class EditController {
       if (shift) da = Math.round(da / (Math.PI / 12)) * (Math.PI / 12) // 15° steps
       return rotation(da, drag.center)
     }
+    if (drag.freedom.uniform) return drag.freedom.radialScale(drag.origin, world, drag.anchor)
     const spanX = drag.origin.x - drag.anchor.x
     const spanY = drag.origin.y - drag.anchor.y
     let sx = spanX !== 0 ? (world.x - drag.anchor.x) / spanX : 1
@@ -566,6 +721,8 @@ export class EditController {
       sx = Math.sign(sx || 1) * s
       sy = Math.sign(sy || 1) * s
     }
+    if (drag.freedom.x.blocked) sx = 1
+    if (drag.freedom.y.blocked) sy = 1
     return compose(
       translation(drag.anchor.x, drag.anchor.y),
       scaling(sx, sy),
@@ -596,21 +753,22 @@ export class EditController {
     return null
   }
 
-  #hitSelectedNode(world: Vec2): NodeTarget | null {
-    const doc = this.#host.getDoc()
-    const nodes: NodeTarget[] = []
-    const seen: Record<string, true> = {}
-    for (const id of this.sel.selected) {
-      const seg = doc.segments[id]
-      if (!seg || seg.role === 'construction') continue
-      for (const nid of seg.endpoints) {
-        if (seen[nid]) continue
-        seen[nid] = true
-        const node = doc.nodes[nid]
-        if (node) nodes.push({ id: nid, pos: node.pos })
+  #hitPoint(world: Vec2, additive: boolean, cycle: boolean): SketchPoint | null {
+    const hits = this.availablePoints
+      .filter(
+        ({ point, at }) =>
+          (point.kind !== 'midpoint' || (additive && this.sel.points.length > 0)) &&
+          distance(at, world) <= this.tolMm(NODE_PX),
+      )
+      .sort((a, b) => distance(a.at, world) - distance(b.at, world))
+    if (cycle && hits.length > 1 && this.sel.points.length === 1) {
+      const i = hits.findIndex((h) => pointKey(h.point) === pointKey(this.sel.points[0]!))
+      if (i >= 0 && distance(hits[i]!.at, hits[0]!.at) < 1e-6) {
+        const next = hits[i + 1]
+        return next && distance(next.at, hits[0]!.at) < 1e-6 ? next.point : hits[0]!.point
       }
     }
-    return pickNode(nodes, world, this.tolMm(NODE_PX))
+    return hits[0]?.point ?? null
   }
 
   #hitBezierHandle(screen: Vec2): { segId: string; which: 'p1' | 'p2' } | null {

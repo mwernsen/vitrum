@@ -15,6 +15,12 @@ import { segmentToWorldPoints } from './scene'
  */
 export interface EditRenderState {
   readonly selected: readonly Segment[]
+  readonly constraintMarkers?: readonly {
+    at: Vec2
+    label: string
+    selected?: boolean
+    hovered?: boolean
+  }[]
   readonly nodeMarkers: readonly Vec2[]
   readonly bezierHandles: readonly { readonly anchor: Vec2; readonly control: Vec2 }[]
   readonly handles: readonly { readonly id: string; readonly world: Vec2 }[]
@@ -142,5 +148,32 @@ export function drawEditLayer(
     ctx.setLineDash([])
   }
 
+  for (const { at, label, selected, hovered } of state.constraintMarkers ?? []) {
+    const pos = worldToScreen(vp, at)
+    if (selected !== undefined) {
+      ctx.beginPath()
+      ctx.arc(pos.x, pos.y, selected ? 5 : 4, 0, Math.PI * 2)
+      ctx.fillStyle = selected ? palette.selection : palette.rulerBg
+      ctx.fill()
+      ctx.strokeStyle = palette.selection
+      ctx.lineWidth = hovered ? 2.5 : 1.5
+      ctx.stroke()
+      if (label === 'Centre') {
+        ctx.beginPath()
+        ctx.moveTo(pos.x - 7, pos.y)
+        ctx.lineTo(pos.x + 7, pos.y)
+        ctx.moveTo(pos.x, pos.y - 7)
+        ctx.lineTo(pos.x, pos.y + 7)
+        ctx.stroke()
+      }
+      if (!hovered && !selected) continue
+    }
+    ctx.font = '600 11px sans-serif'
+    ctx.lineWidth = 4
+    ctx.strokeStyle = palette.rulerBg
+    ctx.fillStyle = palette.selection
+    ctx.strokeText(label, pos.x + 8, pos.y - 8)
+    ctx.fillText(label, pos.x + 8, pos.y - 8)
+  }
   ctx.restore()
 }

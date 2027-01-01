@@ -1,6 +1,14 @@
-import type { Command } from './commands'
+import { replaceProject, type Command } from './commands'
+import { solveConstraints } from './constraints'
 import { createEmptyProject } from './types'
 import type { Project } from './types'
+
+// Shared by the editor and automation previews. A restore already carries solved geometry.
+export function previewCommand(before: Project, command: Command): Project {
+  const proposed = command.apply(before)
+  if (command.kind === 'replaceProject' || command.kind === 'toggleConstraint') return proposed
+  return solveConstraints(before, proposed)
+}
 
 /** Options for `execute`. */
 export interface ExecuteOptions {
@@ -60,8 +68,14 @@ export class DocumentStore {
   /** Apply a command, recording it for undo. Clears the redo stack. */
   execute(command: Command, options: ExecuteOptions = {}): void {
     const before = this.#doc
-    const after = command.apply(before)
-    const inverse = command.invert(before)
+    const after = previewCommand(before, command)
+    // A semantic edit may move additional welded segments. Retain the immutable
+    // solved states for exact undo/redo, including coalesced drags.
+    const constrained =
+      (before.nodes !== after.nodes || before.constraints !== after.constraints) &&
+      (Object.keys(before.constraints).length > 0 || Object.keys(after.constraints).length > 0)
+    const inverse = constrained ? replaceProject(before) : command.invert(before)
+    const forward = constrained ? { ...command, apply: () => after } : command
     const { coalesceKey } = options
 
     const top = this.#undo.at(-1)
@@ -69,13 +83,17 @@ export class DocumentStore {
       const merged = top.command.merge(command)
       if (merged) {
         // Keep the earliest inverse so undo still restores the pre-interaction state.
-        this.#undo[this.#undo.length - 1] = { command: merged, inverse: top.inverse, coalesceKey }
+        this.#undo[this.#undo.length - 1] = {
+          command: constrained ? forward : merged,
+          inverse: top.inverse,
+          coalesceKey,
+        }
         this.#commit(after)
         return
       }
     }
 
-    this.#undo.push({ command, inverse, coalesceKey })
+    this.#undo.push({ command: forward, inverse, coalesceKey })
     this.#redo = []
     this.#commit(after)
   }
