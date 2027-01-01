@@ -2,7 +2,7 @@
 # main that touches it. One-time repo setup: Settings → Pages → Source =
 # "GitHub Actions". The site is served at https://mwernsen.github.io/vitrum/;
 # when a custom domain is configured, drop the --base flag below.
-name: Website
+name: Deploy / Website
 
 on:
   push:

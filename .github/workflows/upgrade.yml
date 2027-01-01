@@ -1,4 +1,4 @@
-name: Verify public upgrade
+name: CI / Verify public upgrade
 
 on:
   workflow_dispatch:

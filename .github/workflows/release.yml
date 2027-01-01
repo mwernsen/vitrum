@@ -7,7 +7,7 @@
 #
 # The landing page's download buttons point at releases/latest, so they start
 # working the moment the first release is published.
-name: Release
+name: Release / Desktop
 
 on:
   push:
