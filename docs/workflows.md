@@ -21,6 +21,8 @@ flowchart TD
   H --> K["CI / Verify changes"]
   K --> L["Human review and merge decision"]
   J --> L
+  L -->|Maintainer requests changes| R["Agent / Revise draft PR"]
+  R -->|Push to same branch| H
 ```
 
 Discovery compares the editor with live and saved-file MCP tools. It opens up to three issues per run. Leave off `agent:implement` to keep an issue in the backlog.
@@ -34,6 +36,17 @@ Discovery compares the editor with live and saved-file MCP tools. It opens up to
 | `area:mcp`                                         | Groups MCP work. No trigger.                                                                                                          |
 
 **Retry** a failed implementation after checking for an existing PR by removing and reapplying `agent:implement`. To repeat only the review, run **Agent / Review draft PR** on `main` with the PR number. GitHub may require a maintainer to authorize CI on a bot PR. Inspect the diff first. Agents never approve or merge.
+
+## Request a revision
+
+On an open bot draft with `agent:review`, a maintainer can post a **new PR conversation comment**. Start with `/revise`, the full current head SHA and specific feedback. Get the SHA with `gh pr view 4 --json headRefOid --jq .headRefOid`, substituting your PR number.
+
+```text
+/revise <40-character-head-SHA>
+Preserve redo when the selected pieces have no glass. Add a regression test.
+```
+
+The revision agent checks the SHA and approved paths, then proposes a patch to the same branch. A successful push triggers fresh classification and independent review. Neither bot comments nor editing an old request starts a new revision. Inspect the new commit and check CI before merging.
 
 ## PR risk
 

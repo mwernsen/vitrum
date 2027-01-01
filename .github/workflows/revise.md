@@ -14,7 +14,7 @@ permissions:
   copilot-requests: none
 engine:
   id: copilot
-  model: gpt-6.2-sol
+  model: gpt-6.1-terra
 timeout-minutes: 25
 concurrency:
   job-discriminator: ${{ github.event.issue.number }}
