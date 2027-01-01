@@ -16,7 +16,8 @@ flowchart TD
   H -->|Implementation succeeds| I["Agent / Review draft PR"]
   I --> J["Review comment"]
   H --> M["Agent / Classify PR"]
-  M --> L
+  M --> N["Risk label and rationale"]
+  N --> L
   H --> K["CI / Verify changes"]
   K --> L["Human review and merge decision"]
   J --> L
@@ -44,7 +45,7 @@ Discovery compares the editor with live and saved-file MCP tools. It opens up to
 | `risk:medium` | Bounded, reversible behavior change                           | Standard code review                       |
 | `risk:high`   | Data loss, security, broad regressions or incomplete evidence | Maintainer familiar with the affected area |
 
-The [classifier](../.github/workflows/classify.md) reads a snapshot without running PR code. A separate job verifies the revision and updates only risk labels. Read the Actions summary for the reason and reviewed head. Labels are editable and can be stale after a failed run. They never authorize a merge.
+The [classifier](../.github/workflows/classify.md) reads a snapshot without running PR code. A separate job verifies the revision, updates the risk label and maintains one **Agent / Classify PR** comment with the reason, review focus, commit and run link. **Agent / Review draft PR** posts independent findings separately. Labels are editable and can be stale after a failed run. They never authorize a merge.
 
 ## Other workflows
 

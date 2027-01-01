@@ -117,6 +117,7 @@ For MCP edits trace revision checks, approval and decline, symmetry, undo and
 saved-file isolation. Verify suspected findings against the actual code.
 
 Post one concise add_comment on that PR with the reviewed SHA and what was checked.
+Start the comment with the exact heading `### Agent / Review draft PR` on its own line.
 Prioritize concrete findings with file, symbol, impact and recommended regression
 test. If none, explicitly say so. Disclose missing evidence. Do not claim tests ran,
 approve, merge, or issue commands. If the head changed, report the review as stale.
