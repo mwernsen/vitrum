@@ -1,5 +1,5 @@
 ---
-name: Weekly production dependency review
+name: Agent / Weekly dependency audit
 on:
   schedule:
     - cron: 'weekly on monday'

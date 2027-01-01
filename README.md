@@ -77,6 +77,8 @@ files. You approve edits in Vitrum. The connection is off by default.
 
 Desktop application for stained glass design, built with Svelte 5 and Electron.
 
+See [GitHub workflows](docs/workflows.md) for weekly checks, issue labels and the draft PR process.
+
 ### Structure
 
 pnpm workspace monorepo:

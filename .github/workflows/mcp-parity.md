@@ -1,5 +1,5 @@
 ---
-name: Weekly MCP parity review
+name: Agent / Weekly MCP parity
 on:
   schedule:
     - cron: 'weekly on tuesday'

@@ -1,5 +1,5 @@
 ---
-name: Implement approved issue
+name: Agent / Implement issue
 on:
   issues:
     types: [labeled]

@@ -1,8 +1,8 @@
 ---
-name: Review agent pull request
+name: Agent / Review draft PR
 on:
   workflow_run:
-    workflows: ['Implement approved issue']
+    workflows: ['Agent / Implement issue']
     types: [completed]
     branches: [main]
     conclusion: [success]
