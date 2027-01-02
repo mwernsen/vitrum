@@ -170,6 +170,7 @@ export {
   JUNCTION_TOLERANCE,
   addSegmentsWelded,
   planWeldedCommit,
+  withDraftConstraints,
   type SegmentDraftLike,
   type WeldedCommit,
 } from './junctions'
@@ -319,3 +320,5 @@ export {
   type Alignment,
   type DrivingRule,
 } from './dimensions'
+
+export { acceptsPoint, pairModes, symmetryAllowed } from './edgeRules'

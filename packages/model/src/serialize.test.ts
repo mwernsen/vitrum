@@ -82,6 +82,7 @@ describe('schema versioning (FR-4)', () => {
       { from: 16, migrate: (file) => ({ schemaVersion: 17, project: file.project }) },
       { from: 17, migrate: (file) => ({ schemaVersion: 18, project: file.project }) },
       { from: 18, migrate: ({ project }) => ({ schemaVersion: 19, project }) },
+      { from: 19, migrate: ({ project }) => ({ schemaVersion: 20, project }) },
     ]
     const project = deserialize(legacy, migrations)
     expect(project.settings.name).toBe('migrated')

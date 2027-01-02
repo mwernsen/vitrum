@@ -35,6 +35,12 @@ export type DrawGeometry = Line | Arc | CubicBezier
 export interface SegmentDraft {
   readonly geometry: DrawGeometry
   readonly role: DrawRole
+  /** Optional tool intent, resolved against the final welded segment id. */
+  readonly axis?: 'horizontal' | 'vertical'
+  readonly parallelTo?: string
+  readonly circular?: boolean
+  /** Group intent is attached to the first draft of a closed ring. */
+  readonly ring?: 'regular' | 'equalSides'
 }
 
 /**
@@ -52,6 +58,7 @@ export interface NumericValue {
 export interface PointerInput {
   /** Direction of the straight construction guide picked for a parallel copy. */
   readonly guideDirection?: Vec2
+  readonly guideId?: string
   /** Resolved world position, mm. */
   readonly at: Vec2
   /** Shift held ⇒ tools constrain the active span to 0/45/90° (FR-3). */

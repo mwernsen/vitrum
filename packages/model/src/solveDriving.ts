@@ -1,8 +1,26 @@
-import { distance, EPS, equals, vec2, type Vec2 } from '@vitrum/geometry'
+import {
+  add,
+  sub,
+  scale,
+  normalize,
+  dot as innerProduct,
+  cross,
+  leftNormal,
+  pointAt,
+  tangentAt,
+  closestPoint,
+  arcSweep,
+  distance,
+  EPS,
+  equals,
+  vec2,
+  type Vec2,
+} from '@vitrum/geometry'
+import { linkedRadii, projection } from './edgeRules'
 import { lineAngle, nodeRef, rays } from './dimensions'
 import { geometryEndpoints, setGeometryEndpoint } from './nodes'
 import { pointKey, pointPosition, type SketchPoint, type MovablePoint } from './sketchPoints'
-import type { Project } from './types'
+import type { Project, Segment } from './types'
 import { ConstraintConflict } from './constraintConflict'
 
 const conflict = () =>
@@ -60,9 +78,203 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
   }
   const signedDistance = (p: Vec2, a: Vec2, b: Vec2) =>
     ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / Math.max(EPS, distance(a, b))
-  const radii = new Map<string, number>()
+  const radii = linkedRadii(before, doc)
+  const checks: (() => boolean)[] = []
+  const joints = new Set<string>()
+  const centre = (id: string): MovablePoint => ({ kind: 'center', id })
+  const radius = (id: string) => {
+    const g = doc.segments[id]!.geometry
+    if (g.kind !== 'arc') throw conflict()
+    return radii.get(id) ?? g.radius
+  }
+  // Providers resolve a curve against the current iteration, including
+  // welded nodes. Its parameters stay independent of the UI selection.
+  function curve(id: string, hold = false): () => Segment['geometry'] {
+    const s = doc.segments[id]!,
+      g = s.geometry
+    function read(p: MovablePoint) {
+      if (hold) rails.add(index(p))
+      return ref(p)
+    }
+    if (g.kind === 'arc') {
+      const c = read(centre(id))
+      return () => {
+        const center = c()
+        const shape = { ...g, center, radius: radius(id) }
+        if (!joints.has(id)) return shape
+        const angle = (node: string) => {
+          const at = ref(nodeRef(node))()
+          return Math.atan2(at.y - center.y, at.x - center.x)
+        }
+        const [start, end] = s.endpoints
+        const startAngle = angle(start)
+        return {
+          ...shape,
+          startAngle,
+          endAngle: start === end ? startAngle + Math.PI * 2 : angle(end),
+        }
+      }
+    }
+    const a = read(nodeRef(s.endpoints[0])),
+      b = read(nodeRef(s.endpoints[1]))
+    return () => setGeometryEndpoint(setGeometryEndpoint(g, 0, a()), 1, b())
+  }
+  function constrainPoint(p: () => Vec2, id: string, offset: number) {
+    const geometry = curve(id, true)
+    const g = geometry()
+    if (g.kind === 'line') {
+      const side = signedDistance(p(), g.a, g.b) < 0 ? -1 : 1
+      rows.push(() => {
+        const line = geometry()
+        if (line.kind !== 'line') throw conflict()
+        return signedDistance(p(), line.a, line.b) - side * offset
+      })
+      return
+    }
+    // A free curve parameter lets the point slide. Initialise from the
+    // closest position on each drag instead of storing a stale sample index.
+    const start = closestPoint(g, p()).t
+    const slot = coords.length
+    coords.push(start, 0)
+    const closed = g.kind === 'arc' && arcSweep(g) >= 2 * Math.PI - EPS
+    const normal = leftNormal(tangentAt(g, start))
+    // An inward offset larger than a circle's radius has no solution.
+    const side =
+      g.kind === 'arc' && offset > g.radius
+        ? g.ccw
+          ? -1
+          : 1
+        : innerProduct(sub(p(), pointAt(g, start)), normal) < 0
+          ? -1
+          : 1
+    const target = () => {
+      reads?.add(slot)
+      const t = closed ? coords[slot]! : Math.max(0, Math.min(1, coords[slot]!))
+      const shape = geometry()
+      return add(pointAt(shape, t), scale(leftNormal(tangentAt(shape, t)), side * offset))
+    }
+    pair(p, target)
+    checks.push(() => Math.abs(distance(p(), projection(geometry(), p())) - offset) <= EPS)
+  }
+  function tangent(first: string, second: string) {
+    const a = doc.segments[first]!,
+      b = doc.segments[second]!
+    const shared = a.endpoints.find((n) => b.endpoints.includes(n))
+    if (shared) {
+      const joint = ref(nodeRef(shared), true)
+      // Common endpoints already supply contact. Free their polar angle
+      // and solve only the remaining direction constraint.
+      const direction = (s: Segment) => {
+        if (s.geometry.kind === 'arc') {
+          joints.add(s.id)
+          const c = ref(centre(s.id))
+          const sign = (s.endpoints[0] === shared) === s.geometry.ccw ? 1 : -1
+          return () => scale(leftNormal(normalize(sub(joint(), c()))), sign)
+        }
+        const other = ref(nodeRef(s.endpoints[0] === shared ? s.endpoints[1] : s.endpoints[0]))
+        return () => normalize(sub(other(), joint()))
+      }
+      const u = direction(a),
+        v = direction(b)
+      // Both directions point away from the join. Opposing tangents
+      // give a smooth continuation, even with reversed segment order.
+      const target = Math.PI
+      rows.push(() => {
+        const angle = Math.atan2(cross(u(), v()), innerProduct(u(), v())) - target
+        return Math.atan2(Math.sin(angle), Math.cos(angle))
+      })
+      return
+    }
+    if (a.geometry.kind === 'line' || b.geometry.kind === 'line') {
+      const [line, arc] = a.geometry.kind === 'line' ? [a, b] : [b, a]
+      const c = ref(centre(arc.id)),
+        axis = curve(line.id)
+      const initial = axis()
+      if (initial.kind !== 'line') throw conflict()
+      const circle = curve(arc.id)
+      let sign = signedDistance(c(), initial.a, initial.b) < 0 ? -1 : 1
+      // Only one of the two tangent positions may touch a bounded arc.
+      const normal = leftNormal(normalize(sub(initial.b, initial.a)))
+      const canTouch = (side: number) =>
+        closestPoint(circle(), sub(c(), scale(normal, side * radius(arc.id)))).distance <= EPS
+      if (!canTouch(sign) && canTouch(-sign)) sign = -sign
+      rows.push(() => {
+        const g = axis()
+        if (g.kind !== 'line') throw conflict()
+        return signedDistance(c(), g.a, g.b) - sign * radius(arc.id)
+      })
+      checks.push(() => closestPoint(circle(), projection(axis(), c())).distance <= EPS)
+    } else {
+      const u = ref(centre(a.id)),
+        v = ref(centre(b.id))
+      const ra = radius(a.id),
+        rb = radius(b.id)
+      const oldA = before.segments[a.id]?.geometry,
+        oldB = before.segments[b.id]?.geometry
+      const inner =
+        oldA?.kind === 'arc' &&
+        oldB?.kind === 'arc' &&
+        Math.abs(oldA.radius - oldB.radius) > EPS &&
+        distance(oldA.center, oldB.center) < Math.max(oldA.radius, oldB.radius)
+      const target = inner ? Math.abs(ra - rb) : ra + rb
+      if (target <= EPS) throw conflict()
+      // Concentric inputs have no radial derivative. Choose the positive
+      // x direction for the first step, then use the radial equation.
+      rows.push(() => {
+        const delta = sub(v(), u())
+        const d = Math.hypot(delta.x, delta.y)
+        return (d < 1e-4 ? delta.x : d) - target
+      })
+      const ca = curve(a.id),
+        cb = curve(b.id)
+      checks.push(() => {
+        const at = add(u(), scale(normalize(sub(v(), u())), inner && ra < rb ? -ra : ra))
+        return closestPoint(ca(), at).distance <= EPS && closestPoint(cb(), at).distance <= EPS
+      })
+    }
+    const anchor = a.role === 'construction' ? a : b.role === 'construction' ? b : a
+    if (anchor.geometry.kind === 'arc') ref(centre(anchor.id), true)
+    else for (const n of anchor.endpoints) ref(nodeRef(n), true)
+  }
+
+  // A regular ring has four free coordinates (translation, rotation and
+  // scale). Each successive side vector is the previous one turned by 2π/n.
+  function constrainRing(sides: readonly (readonly string[])[], regular: boolean) {
+    const ids = sides.map((side) => doc.segments[side[0]!]!.endpoints[0])
+    const vertices = ids.map((id) => ref(nodeRef(id)))
+    const count = vertices.length
+    const at = (i: number) => vertices[i % count]!()
+    if (!regular) {
+      // Compare whole sides even after a junction subdivides a span.
+      for (let i = 1; i < count; i++)
+        rows.push(() => distance(at(i), at(i + 1)) - distance(at(0), at(1)))
+    } else {
+      const area = vertices.reduce(
+        (sum, v, i) => sum + cross(sub(v(), at(0)), sub(at(i + 1), at(0))),
+        0,
+      )
+      const turn = ((area < 0 ? -1 : 1) * 2 * Math.PI) / count
+      const cos = Math.cos(turn),
+        sin = Math.sin(turn)
+      for (let i = 0; i < count - 2; i++) {
+        pair(vertices[i + 2]!, () => {
+          const d = sub(at(i + 1), at(i))
+          return add(at(i + 1), vec2(cos * d.x - sin * d.y, sin * d.x + cos * d.y))
+        })
+      }
+    }
+    const moved = ids.findIndex((id) => dragged.has(index(nodeRef(id))))
+    if (moved >= 0) ref(nodeRef(ids[(moved + Math.floor(count / 2)) % count]!), true)
+    sides.forEach((side, i) => {
+      for (const id of side.slice(1)) {
+        const p = ref(nodeRef(doc.segments[id]!.endpoints[0]))
+        rows.push(() => signedDistance(p(), at(i), at(i + 1)))
+      }
+    })
+  }
   for (const r of Object.values(doc.constraints)) {
-    if (r.kind === 'fixed' || r.kind === 'pin')
+    if ('sides' in r) constrainRing(r.sides, r.mode === 'regular')
+    else if (r.kind === 'fixed' || r.kind === 'pin')
       pair(ref(r.kind === 'pin' ? r.point : nodeRef(r.node)), () => r.at)
     else if (r.kind === 'relation') pair(ref(r.point), ref(r.target, true), r.relation)
     else if (r.kind === 'midpoint') pair(ref(nodeRef(r.node)), ref(r, true))
@@ -73,15 +285,25 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       const a = ref(r.from, true),
         b = ref(r.to)
       rows.push(() => distance(a(), b()) - r.value)
+    } else if ('axis' in r) {
+      const axis = curve(r.axis, true),
+        p = ref(r.left, true),
+        q = ref(r.right)
+      pair(q, () => sub(scale(projection(axis(), p()), 2), p()))
     } else if ('ref' in r) {
-      const [a, b] = doc.segments[r.edge]!.endpoints
-      const p = ref(r.ref),
-        u = ref(nodeRef(a), true),
-        v = ref(nodeRef(b), true)
-      rails.add(index(nodeRef(a)))
-      rails.add(index(nodeRef(b)))
-      rows.push(() => signedDistance(p(), u(), v()))
+      constrainPoint(ref(r.ref), r.edge, r.kind === 'dimension' ? r.value : 0)
     } else if ('first' in r) {
+      if (r.kind === 'alignment') {
+        if (r.mode === 'concentric') {
+          pair(ref(centre(r.first), true), ref(centre(r.second)))
+          continue
+        }
+        if (r.mode === 'equalRadius') continue
+        if (r.mode === 'tangent') {
+          tangent(r.first, r.second)
+          continue
+        }
+      }
       const [i, j, k, l] = rays(doc, r.first, r.second)
       const a = ref(i, true),
         b = ref(j, true),
@@ -105,11 +327,9 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       rows.push(() => Math.atan2(Math.sin(angle() - signed), Math.cos(angle() - signed)))
       if (r.kind === 'alignment' && r.mode === 'collinear')
         rows.push(() => signedDistance(c(), a(), b()))
-    } else {
-      radii.set(r.edge, r.measure === 'diameter' ? r.value / 2 : r.value)
-      ref({ kind: 'center', id: r.edge }, true)
     }
   }
+  for (const id of radii.keys()) ref(centre(id), true)
   // Circular spans expose a centre and endpoint offsets. A size edit changes
   // the offsets, while all welded neighbours share the same node coordinates.
   const arcs = new Map<string, () => Vec2>()
@@ -128,6 +348,11 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       arcs.set(id, center)
       const ends = geometryEndpoints({ ...g, radius: radii.get(id) ?? g.radius })
       for (const i of [0, 1] as const) {
+        if (joints.has(id)) {
+          const end = ref(nodeRef(s.endpoints[i]))
+          rows.push(() => distance(end(), center()) - radius(id))
+          continue
+        }
         const dx = ends[i].x - g.center.x,
           dy = ends[i].y - g.center.y
         pair(ref(nodeRef(s.endpoints[i])), () => vec2(center().x + dx, center().y + dy))
@@ -137,8 +362,9 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
   if (validateOnly) {
     for (const [id, radius] of radii) {
       const g = doc.segments[id]!.geometry
-      if (g.kind !== 'arc' || radius <= EPS || g.radius !== radius) throw conflict()
+      if (g.kind !== 'arc' || radius <= EPS || Math.abs(g.radius - radius) > EPS) throw conflict()
     }
+    if (!checks.every((f) => f())) throw conflict()
     if (!rows.every((f) => Math.abs(f()) <= EPS)) throw conflict()
     return doc
   }
@@ -168,6 +394,7 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
     }
   if (active.size)
     solveRows(coords, active, columns, dependencies, new Set([...rails, ...dragged, ...preferred]))
+  if (!checks.every((f) => f())) throw conflict()
   const nodes = { ...doc.nodes },
     segments = { ...doc.segments }
   const moved = new Set<string>()
@@ -188,6 +415,11 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       if (radius <= EPS) throw conflict()
       if (radius !== g.radius || !equals(center(), g.center, 1e-10))
         g = { ...g, center: equals(center(), g.center, 1e-10) ? g.center : center(), radius }
+      if (joints.has(s.id) && (g !== s.geometry || s.endpoints.some((n) => moved.has(n)))) {
+        const shape = curve(s.id)()
+        if (shape.kind !== 'arc' || arcSweep(shape) < EPS) throw conflict()
+        g = shape
+      }
     } else {
       for (const i of [0, 1] as const)
         if (moved.has(s.endpoints[i]))

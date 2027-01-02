@@ -47,7 +47,7 @@ export function dimensionLayout(measure: Dimension['measure'], points: Vec2[], l
     }
     return 'M' + xy(mid(a, b)) + 'L' + xy(label) + 'L' + xy(mid(c, d))
   }
-  if (measure === 'distance') {
+  if (measure === 'distance' || measure === 'normal') {
     const nx = -Math.sin(t),
       ny = Math.cos(t)
     const h = (label.x - a.x) * nx + (label.y - a.y) * ny

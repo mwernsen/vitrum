@@ -27,16 +27,21 @@ function references(r: Constraint): { edges: string[]; points: SketchPoint[] } {
     case 'vertical':
       return { edges: [r.segment], points: [] }
     case 'alignment':
-      return r.mode === 'onLine'
+      if ('sides' in r) return { edges: r.sides.flat(), points: [] }
+      if (r.mode === 'circular') return { edges: [r.edge], points: [] }
+      if ('axis' in r) return { edges: [r.axis], points: [r.left, r.right] }
+      return 'ref' in r
         ? { edges: [r.edge], points: [r.ref] }
         : { edges: [r.first, r.second], points: [] }
     case 'dimension':
+      if ('ref' in r) return { edges: [r.edge], points: [r.ref] }
       if ('from' in r) return { edges: [], points: [r.from, r.to] }
       return { edges: 'edge' in r ? [r.edge] : [r.first, r.second], points: [] }
   }
 }
 
 function edgeName(s: Segment) {
+  if (s.role === 'construction') return s.geometry.kind === 'line' ? 'Guide' : 'Guide circle'
   switch (s.geometry.kind) {
     case 'line':
       return 'Line'
@@ -87,10 +92,16 @@ export function constraintRows(doc: Project): ConstraintRow[] {
     const keys = new Set(points.map(pointKey))
     let label = relationLabel(rule)
     let detail = [...edges.map((e) => names.get(e)), ...points.map(describe)].join(' · ')
+    if (rule.kind === 'alignment' && 'sides' in rule)
+      detail = rule.sides.length + ' sides · ' + names.get(edges[0]!)
     if (rule.kind === 'dimension') {
-      label = { distance: 'Distance', angle: 'Angle', diameter: 'Diameter', radius: 'Radius' }[
-        rule.measure
-      ]
+      label = {
+        normal: 'Perpendicular distance',
+        distance: 'Distance',
+        angle: 'Angle',
+        diameter: 'Diameter',
+        radius: 'Radius',
+      }[rule.measure]
       if ('from' in rule && rule.from.kind === 'node' && rule.to.kind === 'node') {
         const line = owners.get(pointKey({ kind: 'midpoint', a: rule.from.id, b: rule.to.id }))?.[0]
         if (line) {
@@ -107,7 +118,8 @@ export function constraintRows(doc: Project): ConstraintRow[] {
       const at = pointPosition(doc, p)
       if (at) locations.push(at)
       const attached = owners.get(pointKey(p)) ?? []
-      if (!edges.length || rule.kind === 'alignment') for (const s of attached) segments.add(s)
+      if (!edges.length || rule.kind === 'alignment' || 'ref' in rule)
+        for (const s of attached) segments.add(s)
       if (p.kind === 'midpoint') {
         for (const n of [p.a, p.b]) keys.add(pointKey(nodeRef(n)))
         // A split rail still uses the original anchors. Highlight both

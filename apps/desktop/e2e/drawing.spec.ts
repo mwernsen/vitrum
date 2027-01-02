@@ -274,12 +274,14 @@ test('drives the diameter of a circle on a midpoint and switches to radius', asy
   await input.press('Enter')
   await expect(dimensions.getByRole('button', { name: 'R 35 mm' })).toBeVisible()
   await page.keyboard.press('Escape')
-  const summary = inspector.getByText('Constraints & dimensions (2)', { exact: true })
+  const summary = inspector.getByText('Constraints & dimensions (3)', { exact: true })
   await expect(summary).toBeVisible()
   await expect(inspector.getByRole('button', { name: 'Remove Radius' })).toHaveCount(0)
   await summary.click()
   await inspector.getByRole('button', { name: /Midpoint Circle/i }).hover()
   await inspector.getByRole('button', { name: 'Remove Midpoint' }).click()
+  await expect(inspector.getByText('Constraints & dimensions (2)', { exact: true })).toBeVisible()
+  await inspector.getByRole('button', { name: 'Remove Keep circular' }).click()
   await expect(inspector.getByText('Constraints & dimensions (1)', { exact: true })).toBeVisible()
   await expect(inspector.getByRole('button', { name: 'Remove Radius' })).toBeVisible()
 })
@@ -316,4 +318,40 @@ test('starts Dimension from Draw and finds Length without switching to Select', 
     'aria-pressed',
     'false',
   )
+})
+
+test('offers curve relations on two edges and distance from a centre to an edge', async () => {
+  const page = await app.firstWindow()
+  const box = (await page.getByRole('main', { name: 'Design canvas' }).boundingBox())!
+  const click = (x: number, y: number) => page.mouse.click(box.x + x, box.y + y)
+  await page
+    .getByRole('complementary', { name: 'Panel dock' })
+    .getByRole('button', { name: 'Grid', exact: true })
+    .click()
+  for (const [x, r] of [
+    [160, 40],
+    [370, 60],
+  ] as const) {
+    await page.keyboard.press('c')
+    await click(x, 300)
+    await click(x + r, 300)
+    await page.keyboard.press('Escape')
+  }
+  const bar = page.getByRole('toolbar', { name: 'Sketch relations' })
+  await click(160, 300)
+  await page.keyboard.down('Shift')
+  await click(370, 360)
+  await page.keyboard.up('Shift')
+  await expect(bar.getByRole('button', { name: 'Point on curve' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: 'Distance' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await click(160, 340)
+  await page.keyboard.down('Shift')
+  await click(370, 360)
+  await page.keyboard.up('Shift')
+  await expect(bar.getByRole('button', { name: 'Tangent' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: 'Equal radius' })).toBeVisible()
+  const concentric = bar.getByRole('button', { name: 'Concentric' })
+  await concentric.click()
+  await expect(concentric).toHaveAttribute('aria-pressed', 'true')
 })

@@ -184,16 +184,18 @@ export class EditController {
     return box
   })
 
+  guideAnchor = $state.raw<Vec2 | null>(null)
   draggingPoint = $state(false)
   hover = $state.raw<SketchPoint | null>(null)
   availablePoints = $derived.by(() => {
     const doc = this.#host.getDoc()
     const found: Record<string, { point: SketchPoint; at: Vec2 }> = {}
     for (const s of Object.values(doc.segments))
-      for (const point of sketchPoints(s)) {
-        const at = pointPosition(doc, point)
-        if (at) found[pointKey(point)] = { point, at }
-      }
+      if (s.role !== 'construction' || this.vp.guidesVisible)
+        for (const point of sketchPoints(s)) {
+          const at = pointPosition(doc, point)
+          if (at) found[pointKey(point)] = { point, at }
+        }
     return Object.values(found)
   })
   selectedPoints = $derived.by(() =>
@@ -230,9 +232,14 @@ export class EditController {
   inspected = $derived(
     this.inspectedId ? this.allConstraints.find((r) => r.id === this.inspectedId) : undefined,
   )
+  visibleConstraints = $derived(
+    this.vp.guidesVisible
+      ? this.allConstraints
+      : this.allConstraints.filter((row) => !row.segments.some((s) => s.role === 'construction')),
+  )
   dimensions = $derived.by(() => {
     const doc = this.#host.getDoc()
-    return Object.values(doc.constraints).flatMap((rule) =>
+    return this.visibleConstraints.flatMap(({ rule }) =>
       rule.kind === 'dimension' ? [{ rule, points: dimensionPoints(doc, rule) }] : [],
     )
   })
@@ -247,8 +254,8 @@ export class EditController {
         : this.dimensionMode === 'Distance' ||
             (this.dimensionMode === 'Dimension' && this.sel.points.length)
           ? this.sel.points.length
-            ? 'Click the second point.'
-            : 'Click two points to set their distance.'
+            ? 'Click a second point or an edge.'
+            : 'Click a point, then another point or an edge.'
           : this.dimensionMode === 'Angle'
             ? this.sel.size
               ? 'Click the second line.'
@@ -295,13 +302,24 @@ export class EditController {
         this.useDimensionSelection()
         return
       }
-      if (mode === 'Distance' || this.sel.points.length) return
+      if (this.sel.points.length === 1) {
+        const doc = this.#host.getDoc()
+        const hit = this.clickHits(world).find(
+          ({ id }) => dimensionOptions(doc, this.sel.points, [doc.segments[id]!]).length,
+        )
+        if (hit) {
+          this.sel.add([hit.id])
+          this.useDimensionSelection()
+        }
+        return
+      }
+      if (mode === 'Distance') return
     }
     const doc = this.#host.getDoc()
     const pair = mode === 'Angle' || (mode === 'Dimension' && (shift || this.sel.size === 1))
     const hit = this.clickHits(world).find(({ id }) => {
       const edge = doc.segments[id]!
-      if (pair) return edge.geometry.kind === 'line' && edge.role !== 'construction'
+      if (pair) return edge.geometry.kind === 'line'
       return dimensionOptions(doc, [], [edge]).some((o) => mode === 'Dimension' || o.label === mode)
     })
     if (!hit) return
@@ -444,6 +462,8 @@ export class EditController {
     const hits = this.clickHits(world)
     if (hits.length > 0) {
       const candidates = hits.map((h) => h.id)
+      if (candidates.some((id) => this.#host.getDoc().segments[id]?.role === 'construction'))
+        this.guideAnchor = world
       // Pressing on part of the current selection keeps that selection, so the drag moves the
       // whole group (all three sides of a triangle, not just the side under the cursor). The
       // click itself is resolved on pointer up, where a press without a drag still narrows to
