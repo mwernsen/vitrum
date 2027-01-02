@@ -1,7 +1,7 @@
 ---
 name: Agent / Classify PR
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, edited]
   workflow_run:
@@ -32,6 +32,7 @@ checkout: false
 jobs:
   snapshot:
     if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
       (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-latest
