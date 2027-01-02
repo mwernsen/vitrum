@@ -58,6 +58,14 @@ Both forms check the current head before editing. A successful push to the same 
 
 The [classifier](../.github/workflows/classify.md) reads a snapshot without running PR code. A separate job verifies the revision, updates the risk label and maintains one **Agent / Classify PR** comment with the reason, review focus, commit and run link. **Agent / Review draft PR** posts independent findings separately. Labels are editable and can be stale after a failed run. They never authorize a merge.
 
+## CI Doctor
+
+**Agent / CI Doctor** investigates failed **CI / Verify changes** pushes to `main`. It follows [GitHub's CI Doctor example](https://github.github.com/gh-aw/gallery/ci-failure-investigation/). Successful runs, cancellations and PR checks do not start a diagnosis.
+
+The agent examines failing steps, logs and related changes. It opens a `[CI failure]` issue with evidence and suggested fixes, adds new evidence to an existing report or leaves a duplicate alone. It never reruns CI or edits code. Verify the diagnosis before adding `agent:implement`.
+
+To replay an old failure, run **Agent / CI Doctor** manually on `main` and enter the numeric ID from the failed run URL. Manual runs use Copilot credits but only preview the proposed report in Actions.
+
 ## Other workflows
 
 | Workflow                        | When it runs                                                            | Result                                                          |
