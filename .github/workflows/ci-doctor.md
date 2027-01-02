@@ -91,7 +91,9 @@ jobs:
           gh run view "$RUN" -R "$GITHUB_REPOSITORY" --log-failed > failed.log || echo "Logs unavailable" > failed.log
           jq -c --slurpfile jobs jobs.json --slurpfile reports reports.json --rawfile logs failed.log '
             {html_url,head_sha,jobs:$jobs[0],reports:$reports[0][:10],
-             log:($logs | if length>14000 then .[:3500]+"\n...\n"+.[-10500:] else . end)}' run.json > evidence.json
+             log:($logs | if length>14000 then
+               {errors:(split("\n") | map(select(test("::error|##\\[error\\]|error:|FAIL "; "i")) | .[:1100]) | .[:12]),
+                tail:.[-10500:]} else . end)}' run.json > evidence.json
           echo "run_id=$RUN" >> "$GITHUB_OUTPUT"
           echo "evidence=$(cat evidence.json)" >> "$GITHUB_OUTPUT"
 ---
