@@ -126,8 +126,23 @@ correctness, boundary regressions, missing tests, and documentation discrepancie
 For MCP edits trace revision checks, approval and decline, symmetry, undo and
 saved-file isolation. Verify suspected findings against the actual code.
 
-Post one concise add_comment on that PR with the reviewed SHA and what was checked.
-Start the comment with the exact heading `### Agent / Review draft PR` on its own line.
-Prioritize concrete findings with file, symbol, impact and recommended regression
-test. If none, explicitly say so. Disclose missing evidence. Do not claim tests ran,
-approve, merge, or issue commands. If the head changed, report the review as stale.
+Post one concise add_comment. Use exactly this structure, replacing SHA with the
+full lowercase 40-character head from the snapshot. Use one dash bullet per
+actionable finding with file, impact, fix and test. When there are no actionable
+findings, the entire Requested changes section must be the single word None.
+Put optional ideas, limitations and coverage notes in Checks. For a stale head
+use None and explain in Checks. Never approve, merge, issue commands or claim tests ran.
+
+```markdown
+### Agent / Review draft PR
+
+Reviewed snapshot `SHA`
+
+### Requested changes
+
+- Concrete, verified finding and fix
+
+### Checks
+
+What was checked and any missing evidence.
+```

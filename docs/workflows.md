@@ -39,14 +39,12 @@ Discovery compares the editor with live and saved-file MCP tools. It opens up to
 
 ## Request a revision
 
-On an open bot draft with `agent:review`, a maintainer can post a **new PR conversation comment**. Start with `/revise`, the full current head SHA and specific feedback. Get the SHA with `gh pr view 4 --json headRefOid --jq .headRefOid`, substituting your PR number.
+Post a **new PR conversation comment** on an open agent draft with `agent:review`. Write access or higher is required.
 
-```text
-/revise <40-character-head-SHA>
-Preserve redo when the selected pieces have no glass. Add a regression test.
-```
+- `/revise` uses only the requested changes from the latest verified **Agent / Review draft PR** comment. If it is missing, stale, unstructured or has no actionable bullets, the agent stays idle. Check the Actions summary. Run a fresh review if needed.
+- `/revise Preserve redo on empty clears and add a regression test.` uses only your instructions. No review or commit SHA is necessary.
 
-The revision agent checks the SHA and approved paths, then proposes a patch to the same branch. A successful push triggers fresh classification and independent review. Neither bot comments nor editing an old request starts a new revision. Inspect the new commit and check CI before merging.
+Both forms check the current head before editing. A successful push to the same branch triggers classification and review. Bot replies and edits to old comments do not authorize revisions. Inspect the new commit and check CI before merging.
 
 ## PR risk
 
