@@ -44,6 +44,7 @@ export interface CanvasPalette {
   readonly content: string
   readonly construction: string
   readonly snap: string
+  readonly constrained: string
   readonly selection: string
   readonly handle: string
   readonly rulerBg: string
@@ -81,6 +82,7 @@ export interface CanvasPalette {
 export interface TechniqueRender {
   readonly kind: 'lead' | 'foil'
   readonly solderFinish: SolderFinish
+  readonly centreLines?: boolean
   readonly leadWidthMm: (segmentId: string, role: string) => number
 }
 
@@ -93,6 +95,7 @@ const FALLBACK: CanvasPalette = {
   content: '#1f1f1f',
   construction: '#6b6b68',
   snap: '#1d50cf',
+  constrained: '#168452',
   selection: '#2f63e8',
   handle: '#1d50cf',
   rulerBg: '#ffffff',
@@ -131,6 +134,7 @@ export function readCanvasPalette(el: HTMLElement): CanvasPalette {
     content: read('--ink-800', FALLBACK.content),
     construction: read('--ink-500', FALLBACK.construction),
     snap: read('--cobalt-600', FALLBACK.snap),
+    constrained: read('--emerald-600', FALLBACK.constrained),
     selection: read('--cobalt-500', FALLBACK.selection),
     handle: read('--cobalt-600', FALLBACK.handle),
     rulerBg: read('--paper-0', FALLBACK.rulerBg),
@@ -344,7 +348,9 @@ export function drawContent(
       ctx.setLineDash([])
     } else {
       // Lead came: draw at true flange width so heavier (perimeter) came reads as a thicker line.
-      const widthPx = technique.leadWidthMm(segment.id, segment.role) * vp.scale
+      const widthPx = technique.centreLines
+        ? 1.25
+        : technique.leadWidthMm(segment.id, segment.role) * vp.scale
       ctx.strokeStyle = segment.role === 'border' ? palette.content : palette.lead
       ctx.lineWidth = Math.max(MIN_LEAD_PX, widthPx)
       ctx.setLineDash([])

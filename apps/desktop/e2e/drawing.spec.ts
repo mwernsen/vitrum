@@ -355,3 +355,31 @@ test('offers curve relations on two edges and distance from a centre to an edge'
   await concentric.click()
   await expect(concentric).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('drags a rectangle corner through its floating toolbar and undoes the entire drag', async () => {
+  const page = await app.firstWindow()
+  const box = (await page.getByRole('main', { name: 'Design canvas' }).boundingBox())!
+  const click = (x: number, y: number) => page.mouse.click(box.x + x, box.y + y)
+  await page
+    .getByRole('complementary', { name: 'Panel dock' })
+    .getByRole('button', { name: 'Grid', exact: true })
+    .click()
+  await page.keyboard.press('r')
+  await click(150, 160)
+  await click(380, 360)
+  await page.keyboard.press('Escape')
+  await click(380, 360)
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  const x = inspector.getByRole('spinbutton', { name: 'X (mm)', exact: true })
+  const y = inspector.getByRole('spinbutton', { name: 'Y (mm)', exact: true })
+  const initial = [await x.inputValue(), await y.inputValue()]
+  await page.mouse.move(box.x + 380, box.y + 360)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 430, box.y + 270, { steps: 12 })
+  await page.mouse.up()
+  expect(Number(await x.inputValue())).toBeGreaterThan(Number(initial[0]))
+  expect(Number(await y.inputValue())).toBeLessThan(Number(initial[1]))
+  await page.keyboard.press('Control+z')
+  await expect(x).toHaveValue(initial[0]!)
+  await expect(y).toHaveValue(initial[1]!)
+})

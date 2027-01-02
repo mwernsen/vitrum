@@ -101,8 +101,10 @@ describe('transformShape', () => {
     )
   })
 
-  it('rejects reflecting an arc', () => {
-    expect(() => transformShape(scaling(-1, 1), arc(vec2(0, 0), 5, 0, 1, true))).toThrow(/reflect/)
+  it('reverses winding when reflecting an arc', () => {
+    expect(transformShape(scaling(-1, 1), arc(vec2(2, 0), 5, 0, 1, true))).toEqual(
+      arc(vec2(-2, 0), 5, Math.PI, Math.PI - 1, false),
+    )
   })
 
   it('a rotation of an arc endpoint matches rotating the point directly', () => {

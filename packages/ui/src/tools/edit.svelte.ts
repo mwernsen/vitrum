@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity'
 import {
   buildPickScene,
   marqueeMode,
@@ -33,6 +34,8 @@ import {
   type SketchPoint,
   type MovablePoint,
   addSegments,
+  copyConstraints,
+  analyseConstraints,
   moveNode,
   removeSegments,
   splitSegmentAtNode,
@@ -56,13 +59,15 @@ import type { SnapController } from './snap.svelte'
 
 /** Screen-pixel tolerances (zoom-independent; converted to world mm via the viewport scale). */
 const HIT_PX = 8
-const NODE_PX = 6
+const NODE_PX = 10
 const HANDLE_PX = 6
 const ROTATE_OFFSET_PX = 24
 const MOVE_THRESHOLD_PX = 3
 
 /** What the edit layer needs from its surroundings. */
 export interface EditHost {
+  blockers?(): readonly string[]
+  dismissConflict?(): void
   readonly viewport: ViewportController
   readonly selection: SelectionController
   readonly snap: SnapController
@@ -99,6 +104,7 @@ type Drag =
       readonly kind: 'node'
       point: MovablePoint
       start: Vec2
+      last?: Vec2
       moved: boolean
       key: string
       resolve: (world: Vec2) => Vec2
@@ -220,11 +226,32 @@ export class EditController {
       [...this.sel.selected].flatMap((id) => doc.segments[id] ?? []),
     )
   })
+  blockedHint = $state<string | null>(null)
+  blockers = $derived.by(() => this.#host.blockers?.() ?? [])
+  blockedRows = $derived.by(() =>
+    this.allConstraints.filter((row) => this.blockers.includes(row.id)),
+  )
+  mobility = $derived.by(() =>
+    this.draggingPoint || this.preview ? null : analyseConstraints(this.#host.getDoc()),
+  )
+  remaining = $derived.by(() =>
+    this.mobility?.degrees(this.#host.getDoc(), [...this.sel.selected], this.sel.points),
+  )
+  lockedGeometry = $derived.by(() => {
+    if (!this.vp.mobilityVisible || !this.mobility) return []
+    const doc = this.#host.getDoc()
+    return Object.values(doc.segments).filter(
+      (s) =>
+        (s.role !== 'construction' || this.vp.guidesVisible) &&
+        this.mobility!.degrees(doc, [s.id]) === 0,
+    )
+  })
   inspectedId = $state<string | null>(null)
   allConstraints = $derived.by(() => constraintRows(this.#host.getDoc()))
   selectedConstraints = $derived.by(() =>
     this.allConstraints.filter(
       (row) =>
+        this.blockers.includes(row.id) ||
         row.segments.some((s) => this.sel.has(s.id)) ||
         this.sel.points.some((p) => row.keys.has(pointKey(p))),
     ),
@@ -342,6 +369,7 @@ export class EditController {
     this.pendingDimension = { rule, placing, doc: this.#host.getDoc() }
   }
   saveDimension(rule: Dimension) {
+    this.blockedHint = null
     this.#host.execute(setDimension(rule))
     this.cancelDimension()
   }
@@ -349,6 +377,7 @@ export class EditController {
     return dimensionPoints(this.#host.getDoc(), rule)
   }
   constrain(rule: Constraint) {
+    this.blockedHint = null
     this.#host.execute(toggleConstraint(rule))
   }
   constraintMarkers = $derived.by(() => {
@@ -440,6 +469,8 @@ export class EditController {
   pointerDown(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
 
+    this.#host.dismissConflict?.()
+    this.blockedHint = null
     if (this.dimensionMode) return
     const point = this.#hitPoint(world, mods.shift, true)
     if (point) {
@@ -516,6 +547,7 @@ export class EditController {
       case 'node': {
         if (!drag.moved && distance(drag.start, screen) < MOVE_THRESHOLD_PX) return
         this.draggingPoint = true
+        drag.last = screen
         drag.moved = true
         this.movePoint(drag.point, drag.resolve(world), drag.key)
         break
@@ -531,6 +563,15 @@ export class EditController {
     }
   }
 
+  get nodePressed() {
+    return this.#drag.kind === 'node'
+  }
+  cancelNodeDrag() {
+    if (!this.nodePressed) return
+    this.#drag = { kind: 'none' }
+    this.draggingPoint = false
+    this.#host.snap.clear()
+  }
   pointerUp(screen: Vec2, mods: { shift: boolean; alt: boolean }): void {
     const world = screenToWorld(this.vp.transform, screen)
     if (this.dimensionMode) {
@@ -538,6 +579,8 @@ export class EditController {
       return
     }
     const drag = this.#drag
+    if (drag.kind === 'node' && (!drag.last || distance(drag.last, screen) > 0))
+      this.pointerMove(screen, mods)
     this.draggingPoint = false
     this.#drag = { kind: 'none' }
     switch (drag.kind) {
@@ -659,25 +702,36 @@ export class EditController {
     if (!this.sel.selected.size || this.sel.points.length) return
     const doc = this.#host.getDoc()
     const off = this.#step()
-    const nodeRemap: Record<string, string> = {}
+    const nodeRemap = new SvelteMap<string, string>(),
+      edgeRemap = new SvelteMap<string, string>()
     const copies: Segment[] = []
     for (const id of this.sel.selected) {
       const seg = doc.segments[id]
       if (!seg) continue
       const remap = (nid: string): string => {
-        const next = nodeRemap[nid] ?? newNodeId()
-        nodeRemap[nid] = next
+        const next = nodeRemap.get(nid) ?? newNodeId()
+        nodeRemap.set(nid, next)
         return next
       }
+      const copyId = newSegmentId()
+      edgeRemap.set(id, copyId)
       copies.push({
-        id: newSegmentId(),
+        id: copyId,
         role: seg.role,
         geometry: shiftGeometry(seg.geometry, off, off),
         endpoints: [remap(seg.endpoints[0]), remap(seg.endpoints[1])],
       })
     }
     if (copies.length === 0) return
-    this.#host.execute(addSegments(copies))
+    const create = addSegments(copies)
+    const rules = copyConstraints(doc, edgeRemap, nodeRemap, vec2(off, off))
+    this.#host.execute({
+      ...create,
+      apply(before) {
+        const next = create.apply(before)
+        return { ...next, constraints: { ...next.constraints, ...rules } }
+      },
+    })
     this.sel.replace(copies.map((c) => c.id))
   }
 
@@ -758,7 +812,11 @@ export class EditController {
     const freedom = editFreedom(doc, [], point)
     const delta = freedom.move(to.x - at.x, to.y - at.y)
     to = vec2(at.x + delta.e, at.y + delta.f)
-    if (isIdentity(delta)) return
+    if (isIdentity(delta)) {
+      this.blockedHint = 'This point is locked. Review its constraints below.'
+      return
+    }
+    this.blockedHint = null
     if (!arcIds.length) {
       this.#host.execute(moveNode(point.id, to), key ? { coalesceKey: key } : {})
       return

@@ -322,3 +322,5 @@ export {
 } from './dimensions'
 
 export { acceptsPoint, pairModes, symmetryAllowed } from './edgeRules'
+export { copyConstraints, constraintReferences } from './constraintRefs'
+export { analyseConstraints } from './solveDriving'

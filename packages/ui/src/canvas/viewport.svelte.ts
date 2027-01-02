@@ -32,6 +32,8 @@ export class ViewportController {
   height = $state(0)
   devicePixelRatio = $state(1)
   unit = $state<LengthUnit>('mm')
+  leadWidthVisible = $state(true)
+  mobilityVisible = $state(false)
   constraintIconsVisible = $state(false)
   gridVisible = $state(true)
   /** Construction-guide visibility (F-012). Hidden guides neither render nor snap. */

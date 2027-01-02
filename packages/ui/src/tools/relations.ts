@@ -24,6 +24,7 @@ export function relationLabel(r: Constraint) {
   if (r.kind === 'alignment')
     return {
       regular: 'Regular polygon',
+      equalSpans: 'Equal length',
       equalSides: 'Equal sides',
       circular: 'Keep circular',
       symmetric: 'Symmetric',

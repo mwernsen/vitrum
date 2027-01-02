@@ -45,7 +45,7 @@ export const TOOL_ITEMS: readonly ToolItem[] = [
     label: 'Select',
     key: 'Esc',
     icon: MousePointer2,
-    hint: 'Click a point or edge. Shift-click to add a reference. Drag to marquee-select.',
+    hint: 'Drag a point to reshape. Shift-click to add a reference. Drag to marquee-select.',
   },
   {
     id: 'select',

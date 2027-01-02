@@ -34,7 +34,7 @@ import {
  * a clear, actionable error rather than importing a shape we don't understand; a file
  * from an older schema is upgraded by running the registered forward migrations in order.
  */
-export const CURRENT_SCHEMA_VERSION = 20
+export const CURRENT_SCHEMA_VERSION = 21
 
 /** On-disk envelope. `project` is the plain-JSON form of a `Project`. */
 export interface VitrumFile {
@@ -426,6 +426,7 @@ export const MIGRATIONS: readonly Migration[] = [
   },
   { from: 18, migrate: ({ project }) => ({ schemaVersion: 19, project }) },
   { from: 19, migrate: ({ project }) => ({ schemaVersion: 20, project }) },
+  { from: 20, migrate: ({ project }) => ({ schemaVersion: 21, project }) },
 ]
 
 /** Thrown when a file was written by a newer Vitrum than this build can read (FR-4). */

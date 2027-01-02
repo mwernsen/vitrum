@@ -6,11 +6,12 @@
   import type { ViewportController } from '../canvas/viewport.svelte'
 
   interface Props {
+    lead?: boolean
     design?: boolean
     viewport: ViewportController
   }
 
-  let { viewport, design = false }: Props = $props()
+  let { viewport, lead = false, design = false }: Props = $props()
 
   let open = $state(false)
 
@@ -19,11 +20,29 @@
   // glance and opens the toggles in place.
   const overlays = $derived([
     { label: 'Glass fills', on: viewport.glassVisible, toggle: () => viewport.toggleGlass() },
+    ...(design && lead
+      ? [
+          {
+            label: 'Lead width',
+            on: viewport.leadWidthVisible,
+            toggle: () => {
+              viewport.leadWidthVisible = !viewport.leadWidthVisible
+            },
+          },
+        ]
+      : []),
     { label: 'Piece regions', on: viewport.piecesVisible, toggle: () => viewport.togglePieces() },
     { label: 'Cut contours', on: viewport.cutsVisible, toggle: () => viewport.toggleCuts() },
     { label: 'Piece numbers', on: viewport.numbersVisible, toggle: () => viewport.toggleNumbers() },
     ...(design
       ? [
+          {
+            label: 'Fully constrained',
+            on: viewport.mobilityVisible,
+            toggle: () => {
+              viewport.mobilityVisible = !viewport.mobilityVisible
+            },
+          },
           {
             label: 'Constraint icons',
             on: viewport.constraintIconsVisible,

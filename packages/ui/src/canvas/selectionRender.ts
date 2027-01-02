@@ -184,13 +184,14 @@ export function drawConstraintHighlight(
   vp: Viewport,
   refs: { segments: readonly Segment[]; locations: readonly Vec2[] },
   palette: CanvasPalette,
+  style: 'selection' | 'constrained' = 'selection',
 ) {
   if (!ctx) return
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = palette.selection
-  ctx.lineWidth = 5
+  ctx.strokeStyle = palette[style]
+  ctx.lineWidth = style === 'constrained' ? 2.5 : 5
   ctx.globalAlpha = 0.75
   for (const s of refs.segments) strokePolyline(ctx, vp, segmentToWorldPoints(s.geometry))
   ctx.globalAlpha = 1

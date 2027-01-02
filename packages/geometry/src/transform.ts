@@ -95,22 +95,24 @@ export function invert(t: Transform2D): Transform2D {
 }
 
 /**
- * True when `t`'s linear part is an orientation-preserving similarity — uniform scale +
- * rotation, no reflection or shear. This is exactly the class under which a circular arc
+ * True when `t`'s linear part is a similarity — uniform scale +
+ * rotation or reflection, without shear. This is exactly the class under which a circular arc
  * stays a circular arc ({@link transformShape} keeps it; otherwise it must be demoted to
  * cubics, F-013). Translation is irrelevant to the test.
  */
 export function isSimilarity(t: Transform2D): boolean {
   const col1Sq = t.a * t.a + t.b * t.b
   const col2Sq = t.c * t.c + t.d * t.d
-  return isZero(col1Sq - col2Sq, 1e-9) && isZero(t.a * t.c + t.b * t.d, 1e-9) && determinant(t) > 0
+  return (
+    isZero(col1Sq - col2Sq, 1e-9) && isZero(t.a * t.c + t.b * t.d, 1e-9) && determinant(t) !== 0
+  )
 }
 
 /**
  * Transform any shape, preserving its kind. Circular arcs are only closed under
- * orientation-preserving **similarities** (uniform scale + rotation + translation); a
- * non-uniform scale would turn an arc elliptical, which v1 does not represent, and a
- * reflection would flip its winding — both throw. Convert such arcs to cubics first
+ * **similarities** (uniform scale + rotation + translation); a
+ * non-uniform scale would turn an arc elliptical, which v1 does not represent, while a
+ * reflection flips its winding. Convert such arcs to cubics first
  * (`arcToCubics`) if you need to transform them arbitrarily.
  */
 export function transformShape(t: Transform2D, shape: Shape): Shape {
@@ -152,16 +154,15 @@ function transformArc(t: Transform2D, a: Shape & { kind: 'arc' }): Shape {
   if (!isZero(col1Sq - col2Sq, 1e-9) || !isZero(t.a * t.c + t.b * t.d, 1e-9)) {
     throw new Error('transformShape: non-uniform scale would make a circular arc elliptical')
   }
-  if (determinant(t) <= 0) {
-    throw new Error('transformShape: reflecting a circular arc is unsupported in v1')
-  }
+  if (determinant(t) === 0) throw new Error('Cannot collapse an arc')
+  const mirrored = determinant(t) < 0
   const scale = Math.sqrt(col1Sq)
   const rot = Math.atan2(t.b, t.a)
   return arc(
     applyToPoint(t, a.center),
     a.radius * scale,
-    a.startAngle + rot,
-    a.endAngle + rot,
-    a.ccw,
+    mirrored ? rot - a.startAngle : a.startAngle + rot,
+    mirrored ? rot - a.endAngle : a.endAngle + rot,
+    mirrored ? !a.ccw : a.ccw,
   )
 }

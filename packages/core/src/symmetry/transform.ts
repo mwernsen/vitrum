@@ -1,8 +1,5 @@
 import {
-  applyToPoint,
-  arc,
   compose,
-  determinant,
   rotation,
   transformShape,
   translation,
@@ -67,27 +64,8 @@ export function symmetryTransforms(setup: SymmetrySetup): Transform2D[] {
 
 const IDENTITY: Transform2D = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
 
-/**
- * Apply an affine transform to a segment geometry, allowing **reflections** (unlike the kernel's
- * `transformShape`, which refuses to reflect an arc). A reflected circular arc is still a circular
- * arc — reflected center, same radius, angles mapped `φ → 2α − φ` and winding flipped — so replicas
- * keep arcs as arcs (F-052 FR-3 / the F-050 "arcs stay kernel arcs" learning). Rotations and
- * translations fall through to the kernel.
- */
 export function transformSymGeometry(t: Transform2D, geometry: SymGeometry): SymGeometry {
-  if (geometry.kind !== 'arc' || determinant(t) > 0) {
-    return transformShape(t, geometry) as SymGeometry
-  }
-  // Orientation-reversing transform (a reflection). Reflect the arc analytically.
-  const scale = Math.sqrt(t.a * t.a + t.b * t.b)
-  const refl = Math.atan2(t.b, t.a) // 2α for a reflection whose axis is at angle α
-  return arc(
-    applyToPoint(t, geometry.center),
-    geometry.radius * scale,
-    refl - geometry.startAngle,
-    refl - geometry.endAngle,
-    !geometry.ccw,
-  )
+  return transformShape(t, geometry) as SymGeometry
 }
 
 /** The `[start, end]` world points of a geometry (arc endpoints computed). */
