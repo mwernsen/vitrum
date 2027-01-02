@@ -62,6 +62,7 @@
             aria-label={row.label + ' · ' + row.detail}
             class="row"
             class:highlight={row.id === active}
+            class:blocking={edit.blockers.includes(row.id)}
             onpointerenter={() => (hovered = row.id)}
             onpointerleave={() => (hovered = null)}
             onfocusin={() => (focused = row.id)}
@@ -117,6 +118,11 @@
                     >{Number(value(r).toFixed(unit === 'in' ? 4 : 2))} {suffix(r)}</strong
                   >{/if}
                 <small>{row.detail}</small>
+                {#if edit.blockers.includes(row.id)}<small class="reason">Blocks this edit</small>
+                {:else if edit.mobility?.redundant.has(row.id)}<small
+                    title="This rule adds no independent restriction at the current position. It may matter after moving other geometry."
+                    >Locally redundant</small
+                  >{/if}
               </button>
               {#if !readonly}
                 <button
@@ -154,6 +160,19 @@
   {/if}
 {/snippet}
 
+{#if !global && edit.remaining !== undefined}
+  <p
+    class="mobility"
+    title="Independent ways the selected geometry can move at its current position"
+  >
+    {edit.remaining === 0
+      ? 'Fully constrained'
+      : edit.remaining === 1
+        ? '1 degree of freedom'
+        : edit.remaining + ' degrees of freedom'}
+  </p>
+  {#if edit.blockedHint}<p class="reason" role="status">{edit.blockedHint}</p>{/if}
+{/if}
 {#if global}
   {#if rows.length}
     <details bind:open={expanded}>
@@ -166,6 +185,19 @@
 {/if}
 
 <style>
+  .mobility,
+  .reason {
+    font: var(--text-caption);
+    margin: 4px 0;
+    color: var(--text-muted);
+  }
+  .row.blocking {
+    border-color: var(--ruby-600);
+  }
+  .reason,
+  small.reason {
+    color: var(--ruby-600);
+  }
   details {
     border-top: 1px solid var(--border-subtle);
     padding-top: 12px;

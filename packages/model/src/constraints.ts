@@ -5,6 +5,7 @@ import { setGeometryEndpoint } from './nodes'
 import type { Project, Segment, NodeId } from './types'
 
 import { drivingKey, validDrivingRule, type DrivingRule } from './dimensions'
+import { constraintReferences } from './constraintRefs'
 import { solveDriving } from './solveDriving'
 import { ConstraintConflict } from './constraintConflict'
 export { ConstraintConflict }
@@ -274,6 +275,76 @@ function solveAxis(before: Project, doc: Project, rules: Constraint[], axis: 'x'
 }
 
 export function solveConstraints(before: Project, doc: Project): Project {
+  try {
+    return solve(before, doc)
+  } catch (error) {
+    if (!(error instanceof ConstraintConflict)) throw error
+    // Diagnose only rejected edits, never mutate history to test a release.
+    // Keep the requested change in every trial and shrink its connected group.
+    const nodes = new Set(
+      Object.keys(before.nodes).filter((id) => before.nodes[id] !== doc.nodes[id]),
+    )
+    const edges = new Set(
+      Object.keys(before.segments).filter((id) => before.segments[id] !== doc.segments[id]),
+    )
+    const entries = Object.entries(doc.constraints).map(([id, r]) => ({
+      id,
+      r,
+      ...constraintReferences(r),
+    }))
+    const pending = new Set(entries)
+    const group: Record<string, Constraint> = {}
+    for (let changed = true; changed;) {
+      changed = false
+      for (const entry of pending) {
+        const { id, r } = entry
+        if (
+          before.constraints[id] === r &&
+          ![...entry.edges].some((e) => edges.has(e)) &&
+          ![...entry.nodes].some((n) => nodes.has(n))
+        )
+          continue
+        pending.delete(entry)
+        changed = true
+        group[id] = r
+        for (const n of entry.nodes) nodes.add(n)
+        for (const e of entry.edges) {
+          edges.add(e)
+          for (const n of doc.segments[e]?.endpoints ?? []) nodes.add(n)
+        }
+      }
+      for (const s of Object.values(doc.segments)) {
+        if (!s.endpoints.some((n) => nodes.has(n)) || edges.has(s.id)) continue
+        edges.add(s.id)
+        changed = true
+        if (s.geometry.kind === 'arc') for (const n of s.endpoints) nodes.add(n)
+      }
+    }
+    const fails = (constraints: Record<string, Constraint>) => {
+      try {
+        solve(before, { ...doc, constraints })
+        return false
+      } catch (e) {
+        return e instanceof ConstraintConflict
+      }
+    }
+    // Bound the diagnostic work on dense sketches. Only report verified
+    // blockers, never unrelated rules or a guess from screen proximity.
+    const keys = Object.keys(group).filter((id) => before.constraints[id] === group[id])
+    if (!keys.length || keys.length > 32 || !fails(group)) throw error
+    for (const key of keys) {
+      const rule = group[key]!
+      delete group[key]
+      if (!fails(group)) group[key] = rule
+    }
+    throw new ConstraintConflict(
+      error.message,
+      keys.filter((id) => group[id]),
+    )
+  }
+}
+
+function solve(before: Project, doc: Project): Project {
   if (
     before.nodes === doc.nodes &&
     before.segments === doc.segments &&

@@ -448,3 +448,22 @@ it('drives normal distance by picking a point then an edge with Dimension', () =
   }
   expect(edit.draft?.rule).toMatchObject({ measure: 'normal', value: 80 })
 })
+
+it('duplicates only internal constraints with independent anchors and labels', () => {
+  const { store, selection, edit, segments } = setup()
+  const a = segments[0]!,
+    b = segments[1]!
+  edit.constrain({ kind: 'horizontal', segment: a.id })
+  edit.constrain({ kind: 'alignment', mode: 'perpendicular', first: a.id, second: b.id })
+  selection.replace([a.id])
+  edit.saveDimension({ ...edit.dimensionOptions[0]!.rule, label: vec2(50, 20) })
+  edit.duplicate()
+  const copy = store.document.segments[selection.single!]!
+  expect(edit.selectedConstraints.map((row) => row.label)).toEqual(['Horizontal', 'Length'])
+  expect(edit.selectedConstraints[1]!.rule).toMatchObject({
+    from: { id: copy.endpoints[0] },
+    label: { x: 60, y: 30 },
+  })
+  store.undo()
+  expect(Object.keys(store.document.constraints)).toHaveLength(3)
+})

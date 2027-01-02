@@ -89,7 +89,9 @@ export function editFreedom(doc: Project, ids: readonly string[], point?: Movabl
   const preserveShape = rules.some(
     (r) =>
       r.kind === 'alignment' &&
-      (('sides' in r && r.sides.flat().every((id) => ids.includes(id))) ||
+      (('sides' in r &&
+        r.mode !== 'equalSpans' &&
+        r.sides.flat().every((id) => ids.includes(id))) ||
         (r.mode === 'circular' && ids.includes(r.edge))),
   )
   const uniform =

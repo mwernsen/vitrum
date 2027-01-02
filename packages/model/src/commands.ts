@@ -1,5 +1,6 @@
 import {
   applyToPoint,
+  closestPoint,
   isSimilarity,
   splitAt,
   transformShape,
@@ -7,6 +8,8 @@ import {
   type Vec2,
 } from '@vitrum/geometry'
 
+import { drivingKey, type DrivingRule } from './dimensions'
+import { pointPosition } from './sketchPoints'
 import {
   demoteArcSegment,
   geometryEndpoints,
@@ -495,7 +498,57 @@ export function splitSegmentAtNode(
       // A junction subdivides a side without introducing a polygon corner.
       const constraints = { ...doc.constraints }
       let updated = false
+      const keep = (rule: DrivingRule) => {
+        constraints[drivingKey(rule)] = rule
+        updated = true
+      }
       for (const [key, r] of Object.entries(doc.constraints)) {
+        // Preserve the actual contact on the child containing the projected point.
+        if (
+          'ref' in r &&
+          r.edge === segmentId &&
+          seg.geometry.kind !== 'line' &&
+          closestPoint(seg.geometry, pointPosition(doc, r.ref)!).t > t
+        ) {
+          delete constraints[key]
+          keep({ ...r, edge: newSegmentId })
+        }
+        // A constrained circular span still has one centre and one size.
+        if (
+          seg.geometry.kind === 'arc' &&
+          (('edge' in r && r.edge === segmentId && !('ref' in r)) ||
+            ('first' in r && (r.first === segmentId || r.second === segmentId)))
+        ) {
+          for (const mode of ['concentric', 'equalRadius'] as const)
+            keep({ kind: 'alignment', mode, first: segmentId, second: newSegmentId })
+        }
+        if ('first' in r && (r.first === segmentId || r.second === segmentId)) {
+          const other = doc.segments[r.first === segmentId ? r.second : r.first]!
+          if (r.kind === 'alignment' && r.mode === 'equal') {
+            delete constraints[key]
+            keep({
+              kind: 'alignment',
+              mode: 'equalSpans',
+              sides: [[segmentId, newSegmentId], [other.id]],
+            })
+            continue
+          }
+          if (seg.geometry.kind === 'line') {
+            keep({ kind: 'alignment', mode: 'collinear', first: segmentId, second: newSegmentId })
+          }
+          // Keep the original shared corner for directed angles and tangency.
+          if (
+            other.endpoints.includes(seg.endpoints[1]) &&
+            (r.kind === 'dimension' || r.mode === 'tangent')
+          ) {
+            delete constraints[key]
+            keep({
+              ...r,
+              first: r.first === segmentId ? newSegmentId : r.first,
+              second: r.second === segmentId ? newSegmentId : r.second,
+            })
+          }
+        }
         if (r.kind !== 'alignment') continue
         if ('sides' in r && r.sides.some((side) => side.includes(segmentId))) {
           constraints[key] = {
@@ -524,6 +577,8 @@ export function splitSegmentAtNode(
       if (
         Object.values(before.constraints).some(
           (r) =>
+            ('edge' in r && r.edge === segmentId) ||
+            ('first' in r && (r.first === segmentId || r.second === segmentId)) ||
             ('segment' in r && r.segment === segmentId) ||
             (r.kind === 'alignment' &&
               ((r.mode === 'circular' && r.edge === segmentId) ||
@@ -607,7 +662,7 @@ function transformPatch(
   for (const id of touched) setNodes[id] = { pos: applyToPoint(t, doc.nodes[id]!.pos) }
   const setSegments: Record<SegmentId, Segment> = {}
 
-  // Selected segments transform in full. An arc under a reflection / non-uniform scale can no
+  // Selected segments transform in full. An arc under non-uniform scale can no
   // longer stay circular, so it demotes to a cubic chain and every span is transformed.
   for (const id of selected) {
     const seg = doc.segments[id]!
@@ -631,6 +686,25 @@ function transformPatch(
     }
   }
 
+  // The transformed polar angles can round differently from a Cartesian
+  // reflection. Use the evaluated arc endpoints for the weld and its lines.
+  for (const s of Object.values(setSegments)) {
+    if (s.geometry.kind !== 'arc') continue
+    const ends = geometryEndpoints(s.geometry)
+    for (const i of [0, 1] as const) {
+      if (i === 1 && s.endpoints[0] === s.endpoints[1]) continue
+      setNodes[s.endpoints[i]] = { pos: ends[i] }
+    }
+  }
+  for (const s of Object.values(setSegments)) {
+    if (s.geometry.kind === 'arc') continue
+    let geometry = s.geometry
+    for (const i of [0, 1] as const) {
+      const pos = setNodes[s.endpoints[i]]?.pos
+      if (pos) geometry = setGeometryEndpoint(geometry, i, pos) as typeof geometry
+    }
+    setSegments[s.id] = { ...s, geometry }
+  }
   // Unselected segments sharing a moved node let just that endpoint follow, so the weld
   // stretches rather than tears (an unselected arc demotes but keeps its interior shape).
   const moves = new Map<NodeId, Vec2>()
@@ -651,8 +725,7 @@ function transformPatch(
 /**
  * Apply an affine transform to a whole selection of segments (F-013 move/rotate/scale/mirror).
  * Every node the selection touches is transformed once, so welded junctions stay welded (FR-1);
- * selected segments are transformed in full (arcs demote to a cubic chain under reflection or
- * non-uniform scale, staying visually faithful), and an unselected segment sharing a moved node
+ * selected segments are transformed in full (arcs demote to a cubic chain under non-uniform scale, staying visually faithful), and an unselected segment sharing a moved node
  * has just that endpoint follow, so the weld stretches rather than tears. Reversible.
  */
 export function transformSegments(

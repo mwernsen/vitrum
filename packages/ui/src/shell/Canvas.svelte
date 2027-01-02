@@ -479,6 +479,15 @@
         if (edit && selection && editing()) {
           const selected = segments.filter((s) => selection!.has(s.id))
           const preview = edit.preview
+          const locked = edit.lockedGeometry.filter((s) => !selection!.has(s.id))
+          if (locked.length)
+            drawConstraintHighlight(
+              ctx,
+              viewport.transform,
+              { segments: locked, locations: [] },
+              palette,
+              'constrained',
+            )
           drawEditLayer(
             ctx,
             viewport.transform,
@@ -500,6 +509,10 @@
             palette,
           )
         }
+      }
+      if (edit && editing()) {
+        for (const row of edit.blockedRows)
+          drawConstraintHighlight(ctx, viewport.transform, row, palette)
       }
       if (edit?.inspected) drawConstraintHighlight(ctx, viewport.transform, edit.inspected, palette)
       dirty.overlay = false
@@ -572,6 +585,8 @@
     void edit?.preview
     void edit?.selectionBBox
     void edit?.handles
+    void edit?.lockedGeometry
+    void edit?.blockedRows
     void edit?.inspected
     void edit?.constraintMarkers
     void edit?.nodeMarkers
@@ -763,6 +778,7 @@
         ...mods(event),
         shift: event.shiftKey || event.ctrlKey || event.metaKey,
       })
+      if (edit!.nodePressed) stackEl.setPointerCapture(event.pointerId)
       event.preventDefault()
     }
   }
@@ -1024,7 +1040,8 @@
       class="stack"
       tabindex="-1"
       class:overImage
-      class:moving={!!imageDrag}
+      class:nodeHover={editing() && edit?.hover && edit.hover.kind !== 'midpoint'}
+      class:moving={!!imageDrag || edit?.draggingPoint}
       class:panning
       class:space={spaceDown}
       bind:this={stackEl}
@@ -1033,6 +1050,7 @@
       onpointerup={handlePointerUp}
       onlostpointercapture={(e) => {
         if (imageDrag?.pointer === e.pointerId) cancelImageDrag()
+        edit?.cancelNodeDrag()
       }}
       onpointercancel={(e) => {
         cancelImageDrag()
@@ -1202,6 +1220,7 @@
     touch-action: none;
     cursor: crosshair;
   }
+  .stack.nodeHover,
   .stack.overImage {
     cursor: grab;
   }

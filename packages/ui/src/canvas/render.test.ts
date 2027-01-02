@@ -1,8 +1,9 @@
 import type { Viewport } from '@vitrum/core'
-import { vec2 } from '@vitrum/geometry'
+import { createSegment } from '@vitrum/model'
+import { line, vec2 } from '@vitrum/geometry'
 import { describe, expect, it } from 'vitest'
 
-import { drawPanelFrame, readCanvasPalette } from './render'
+import { drawContent, drawPanelFrame, readCanvasPalette } from './render'
 
 /**
  * A recording stand-in for the 2D context. jsdom has no canvas backend, so the real drawing code
@@ -13,6 +14,10 @@ function recorder() {
   const calls: string[] = []
   const state = { strokeStyle: '', lineWidth: 0, dash: [] as number[] }
   const ctx = {
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
     save: () => calls.push('save'),
     restore: () => calls.push('restore'),
     setLineDash: (d: number[]) => {
@@ -156,4 +161,22 @@ describe('drawPanelFrame: the came centreline target (F-033)', () => {
     )
     expect(calls.filter((c) => c.startsWith('strokeRect'))).toHaveLength(1)
   })
+})
+
+it('switches lead and perimeter came to constant width centre lines at any zoom', () => {
+  const palette = readCanvasPalette(document.body)
+  for (const role of ['lead', 'border'] as const)
+    for (const scale of [2, 8]) {
+      const { ctx, state } = recorder()
+      const segment = createSegment(line(vec2(1, 1), vec2(20, 20)), role)
+      for (const centreLines of [true, false]) {
+        drawContent(ctx, { ...vp, scale }, { width: 500, height: 500 }, [segment], palette, {
+          kind: 'lead',
+          solderFinish: 'silver',
+          leadWidthMm: () => 5,
+          centreLines,
+        })
+        expect(state.lineWidth).toBe(centreLines ? 1.25 : 5 * scale)
+      }
+    }
 })

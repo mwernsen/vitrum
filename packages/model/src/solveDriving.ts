@@ -16,6 +16,7 @@ import {
   vec2,
   type Vec2,
 } from '@vitrum/geometry'
+import { Mobility } from './mobility'
 import { linkedRadii, projection } from './edgeRules'
 import { lineAngle, nodeRef, rays } from './dimensions'
 import { geometryEndpoints, setGeometryEndpoint } from './nodes'
@@ -38,6 +39,36 @@ type Equation = () => number
 // each step, solving the hard rows before preferences for the dragged references.
 // Unreferenced points never become variables.
 export function solveDriving(before: Project, doc: Project, validateOnly = false): Project {
+  // Preserve shape when translation alone works. If it cannot, retry with
+  // the same shape parameters used to measure remaining freedom.
+  try {
+    return runSolver(before, doc, validateOnly)
+  } catch (e) {
+    if (
+      validateOnly ||
+      !(e instanceof ConstraintConflict) ||
+      !Object.values(doc.segments).some((s) => s.geometry.kind !== 'line')
+    )
+      throw e
+    const solved = runSolver(before, doc, false, undefined, new Mobility())
+    runSolver(solved, solved, true)
+    return solved
+  }
+}
+
+export function analyseConstraints(doc: Project) {
+  const mobility = new Mobility()
+  runSolver(doc, doc, false, mobility)
+  return mobility
+}
+
+function runSolver(
+  before: Project,
+  doc: Project,
+  validateOnly: boolean,
+  analysis?: Mobility,
+  parameters = analysis,
+): Project {
   const coords: number[] = [],
     indices = new Map<string, number>(),
     points: MovablePoint[] = []
@@ -82,7 +113,30 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
   const checks: (() => boolean)[] = []
   const joints = new Set<string>()
   const centre = (id: string): MovablePoint => ({ kind: 'center', id })
+  // The edit solver treats untouched sizes and handles as preferences.
+  // Analysis exposes them as variables so a fixed centre alone never locks size.
+  const readScalar = (i: number) => {
+    reads?.add(i)
+    return coords[i]!
+  }
+  if (parameters) {
+    for (const id of Object.keys(doc.nodes)) index(nodeRef(id))
+    for (const s of Object.values(doc.segments)) {
+      const g = s.geometry
+      if (g.kind === 'arc') {
+        index(centre(s.id))
+        parameters.radii.set(s.id, coords.length)
+        coords.push(g.radius, 0)
+        if (arcSweep(g) < 2 * Math.PI - EPS) joints.add(s.id)
+      } else if (g.kind === 'cubic') {
+        parameters.controls.set(s.id, coords.length)
+        coords.push(g.p1.x, g.p1.y, g.p2.x, g.p2.y)
+      }
+    }
+    for (const [key, i] of indices) parameters.points.set(key, i)
+  }
   const radius = (id: string) => {
+    if (parameters) return readScalar(parameters.radii.get(id)!)
     const g = doc.segments[id]!.geometry
     if (g.kind !== 'arc') throw conflict()
     return radii.get(id) ?? g.radius
@@ -117,6 +171,14 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
     }
     const a = read(nodeRef(s.endpoints[0])),
       b = read(nodeRef(s.endpoints[1]))
+    if (parameters && g.kind === 'cubic') {
+      const i = parameters.controls.get(id)!
+      const handle = (k: number) => {
+        reads?.add(k)
+        return vec2(coords[k]!, coords[k + 1]!)
+      }
+      return () => ({ ...g, p0: a(), p1: handle(i), p2: handle(i + 2), p3: b() })
+    }
     return () => setGeometryEndpoint(setGeometryEndpoint(g, 0, a()), 1, b())
   }
   function constrainPoint(p: () => Vec2, id: string, offset: number) {
@@ -221,6 +283,7 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       // Concentric inputs have no radial derivative. Choose the positive
       // x direction for the first step, then use the radial equation.
       rows.push(() => {
+        const target = inner ? Math.abs(radius(a.id) - radius(b.id)) : radius(a.id) + radius(b.id)
         const delta = sub(v(), u())
         const d = Math.hypot(delta.x, delta.y)
         return (d < 1e-4 ? delta.x : d) - target
@@ -228,7 +291,13 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       const ca = curve(a.id),
         cb = curve(b.id)
       checks.push(() => {
-        const at = add(u(), scale(normalize(sub(v(), u())), inner && ra < rb ? -ra : ra))
+        const at = add(
+          u(),
+          scale(
+            normalize(sub(v(), u())),
+            inner && radius(a.id) < radius(b.id) ? -radius(a.id) : radius(a.id),
+          ),
+        )
         return closestPoint(ca(), at).distance <= EPS && closestPoint(cb(), at).distance <= EPS
       })
     }
@@ -272,8 +341,27 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
       }
     })
   }
-  for (const r of Object.values(doc.constraints)) {
-    if ('sides' in r) constrainRing(r.sides, r.mode === 'regular')
+  const starts = new Map<number, string>()
+  for (const [key, r] of Object.entries(doc.constraints)) {
+    if (parameters) {
+      starts.set(rows.length, key)
+      if (r.kind === 'dimension' && (r.measure === 'radius' || r.measure === 'diameter'))
+        rows.push(() => radius(r.edge) - r.value / (r.measure === 'diameter' ? 2 : 1))
+      if (r.kind === 'alignment' && r.mode === 'equalRadius')
+        rows.push(() => radius(r.first) - radius(r.second))
+    }
+    if (r.kind === 'alignment' && r.mode === 'equalSpans') {
+      const lengths = r.sides.map((side, i) => {
+        const a = ref(nodeRef(doc.segments[side[0]!]!.endpoints[0]), i === 0)
+        const b = ref(nodeRef(doc.segments[side.at(-1)!]!.endpoints[1]), i === 0)
+        for (const id of side.slice(1)) {
+          const joint = ref(nodeRef(doc.segments[id]!.endpoints[0]))
+          rows.push(() => signedDistance(joint(), a(), b()))
+        }
+        return () => distance(a(), b())
+      })
+      rows.push(() => lengths[0]!() - lengths[1]!())
+    } else if ('sides' in r) constrainRing(r.sides, r.mode === 'regular')
     else if (r.kind === 'fixed' || r.kind === 'pin')
       pair(ref(r.kind === 'pin' ? r.point : nodeRef(r.node)), () => r.at)
     else if (r.kind === 'relation') pair(ref(r.point), ref(r.target, true), r.relation)
@@ -329,6 +417,7 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
         rows.push(() => signedDistance(c(), a(), b()))
     }
   }
+  const intrinsic = rows.length
   for (const id of radii.keys()) ref(centre(id), true)
   // Circular spans expose a centre and endpoint offsets. A size edit changes
   // the offsets, while all welded neighbours share the same node coordinates.
@@ -353,11 +442,38 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
           rows.push(() => distance(end(), center()) - radius(id))
           continue
         }
+        if (parameters) {
+          if (i === 0 || s.endpoints[0] !== s.endpoints[1])
+            pair(ref(nodeRef(s.endpoints[i])), () =>
+              add(
+                center(),
+                scale(vec2(Math.cos(g.startAngle), Math.sin(g.startAngle)), radius(id)),
+              ),
+            )
+          continue
+        }
         const dx = ends[i].x - g.center.x,
           dy = ends[i].y - g.center.y
         pair(ref(nodeRef(s.endpoints[i])), () => vec2(center().x + dx, center().y + dy))
       }
     }
+  }
+  if (analysis) {
+    function collect(f: Equation, owner?: string) {
+      reads = new Set()
+      f()
+      const gradient = new Map<number, number>()
+      for (const start of reads)
+        for (const i of [start, start + 1]) gradient.set(i, derivative(coords, i, f))
+      analysis!.equation(gradient, owner)
+    }
+    for (const f of rows.slice(intrinsic)) collect(f)
+    let owner: string | undefined
+    for (let i = 0; i < intrinsic; i++) {
+      owner = starts.get(i) ?? owner
+      collect(rows[i]!, owner)
+    }
+    return doc
   }
   if (validateOnly) {
     for (const [id, radius] of radii) {
@@ -411,7 +527,9 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
     if (g.kind === 'arc') {
       const center = arcs.get(s.id)
       if (!center) continue
-      const radius = radii.get(s.id) ?? g.radius
+      const radius = parameters
+        ? coords[parameters.radii.get(s.id)!]!
+        : (radii.get(s.id) ?? g.radius)
       if (radius <= EPS) throw conflict()
       if (radius !== g.radius || !equals(center(), g.center, 1e-10))
         g = { ...g, center: equals(center(), g.center, 1e-10) ? g.center : center(), radius }
@@ -421,6 +539,14 @@ export function solveDriving(before: Project, doc: Project, validateOnly = false
         g = shape
       }
     } else {
+      if (parameters && g.kind === 'cubic') {
+        const candidate = curve(s.id)()
+        if (
+          candidate.kind === 'cubic' &&
+          (!equals(candidate.p1, g.p1, 1e-10) || !equals(candidate.p2, g.p2, 1e-10))
+        )
+          g = candidate
+      }
       for (const i of [0, 1] as const)
         if (moved.has(s.endpoints[i]))
           g = setGeometryEndpoint(g, i, nodes[s.endpoints[i]]!.pos) as typeof g
@@ -462,16 +588,7 @@ function solveRows(
       const v = new Float64Array(columns.size)
       for (const start of dependencies.get(f)!)
         for (const i of [start, start + 1]) {
-          const old = coords[i]!,
-            h = 1e-5
-          coords[i] = old + h
-          const plus = f()
-          coords[i] = old - h
-          const minus = f()
-          coords[i] = old
-          const diff = plus - minus
-          v[columns.get(i)!] =
-            (Math.abs(diff) > Math.PI ? Math.atan2(Math.sin(diff), Math.cos(diff)) : diff) / (2 * h)
+          v[columns.get(i)!] = derivative(coords, i, f)
         }
       apply(v, -f())
     }
@@ -510,4 +627,18 @@ function solveRows(
     for (const [j, col] of columns) coords[j] = coords[j]! + change[col]!
   }
   if (!coords.every(Number.isFinite) || !(error() < EPS / 10)) throw conflict()
+}
+
+function derivative(coords: number[], i: number, f: Equation) {
+  const old = coords[i]!,
+    h = 1e-5
+  try {
+    coords[i] = old + h
+    const plus = f()
+    coords[i] = old - h
+    const diff = plus - f()
+    return (Math.abs(diff) > Math.PI ? Math.atan2(Math.sin(diff), Math.cos(diff)) : diff) / (2 * h)
+  } finally {
+    coords[i] = old
+  }
 }

@@ -71,7 +71,7 @@ export function keepsKind(geometry: SegmentGeometry, t: Transform2D): boolean {
 
 /**
  * Transform a **kind-preserving** segment geometry (a line/cubic, or an arc under a
- * similarity). Arcs under a reflection or non-uniform scale must be demoted first via
+ * similarity). Arcs under non-uniform scale must be demoted first via
  * {@link demoteArcSegment}; call {@link keepsKind} to decide. Throws otherwise.
  */
 export function transformGeometry(geometry: SegmentGeometry, t: Transform2D): SegmentGeometry {

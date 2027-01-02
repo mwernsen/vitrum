@@ -210,6 +210,10 @@
   // drives the inert `select` tool (click/marquee, node & handle drag, transforms).
   const selection = new SelectionController()
   const edit = new EditController({
+    blockers: () => (controller?.constraintError ? controller.constraintBlockers : []),
+    dismissConflict: () => {
+      if (controller) controller.constraintError = null
+    },
     viewport,
     selection,
     snap,
@@ -1621,7 +1625,9 @@
           selectedPieces={paint.selectedPieces}
           showPieces={viewport.piecesVisible}
           {hoveredPieceId}
-          technique={techniqueRender}
+          technique={techniqueRender && viewMode === 'design' && !viewport.leadWidthVisible
+            ? { ...techniqueRender, centreLines: true }
+            : techniqueRender}
           {cutContours}
           showCuts={viewport.cutsVisible}
           violations={drc.markers}
@@ -1668,7 +1674,11 @@
 
         <!-- Overlay visibility and viewport controls sit on the canvas they act on (Cockpit v2). -->
         {#if viewMode === 'design' || viewMode === 'render'}
-          <OverlaysChip {viewport} design={viewMode === 'design'} />
+          <OverlaysChip
+            {viewport}
+            lead={technique?.kind === 'lead'}
+            design={viewMode === 'design'}
+          />
         {/if}
         {#if viewMode !== 'nest'}
           <ViewportChip

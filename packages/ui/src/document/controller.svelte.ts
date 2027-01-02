@@ -68,6 +68,7 @@ export class DocumentController {
   #saving: Promise<void> | undefined
   #retryAs = false
   recovered = $state(false)
+  constraintBlockers = $state.raw<readonly string[]>([])
   constraintError = $state<string | null>(null)
   saveError = $state<string | null>(null)
   recoveryError = $state<string | null>(null)
@@ -257,6 +258,7 @@ export class DocumentController {
   }
   redo = (): void => {
     if (this.readOnly) return
+    this.constraintError = null
     this.#store.redo()
   }
 
@@ -273,6 +275,7 @@ export class DocumentController {
     } catch (e) {
       if (!(e instanceof ConstraintConflict)) throw e
       this.constraintError = e.message
+      this.constraintBlockers = e.blockers
     }
   }
 

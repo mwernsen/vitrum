@@ -39,7 +39,7 @@ export function symbolFor(rule: Constraint, length = false): keyof typeof symbol
     case 'dimension':
       return length && rule.measure === 'distance' ? 'length' : rule.measure
     case 'alignment':
-      return rule.mode === 'equalSides' ? 'equal' : rule.mode
+      return rule.mode === 'equalSpans' || rule.mode === 'equalSides' ? 'equal' : rule.mode
     default:
       return rule.kind
   }

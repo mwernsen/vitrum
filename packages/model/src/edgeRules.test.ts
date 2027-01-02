@@ -203,3 +203,61 @@ it('uses the available side of a partial arc against a guide', () => {
   expect(round(b).center.y).toBeCloseTo(-10)
   check()
 })
+
+it.each([1, 2])('uses a free radius to meet a third fixed side %i', (side) => {
+  const corners = [p(80, 30), p(270, 30), p(270, 260), p(80, 260)]
+  const r = 88.62582807628955
+  const geometries = [
+    ...corners.map((a, i) => line(a, corners[(i + 1) % 4]!)),
+    circle(80 + r, 30 + r, r),
+  ]
+  const { segments } = weldSegments(
+    geometries.map((geometry) => ({ role: 'lead' as const, geometry })),
+  )
+  const store = new DocumentStore()
+  store.execute(addSegments(segments))
+  for (const i of [1, 2, 3])
+    store.execute(
+      toggleConstraint({ kind: i === 2 ? 'horizontal' : 'vertical', segment: segments[i]!.id }),
+    )
+  for (const i of [0, 1, 3])
+    store.execute(
+      toggleConstraint({ kind: 'fixed', node: segments[i]!.endpoints[0], at: corners[i]! }),
+    )
+  const id = segments[4]!.id
+  store.execute(toggleConstraint({ kind: 'alignment', mode: 'circular', edge: id }))
+  const touch = (i: number) =>
+    toggleConstraint({ kind: 'alignment', mode: 'tangent', first: id, second: segments[i]!.id })
+  store.execute(touch(0))
+  store.execute(touch(3))
+  const before = store.document
+  store.execute(touch(side))
+  const g = store.document.segments[id]!.geometry as Arc
+  const wanted = side === 1 ? 95 : 115
+  expect(g.radius).toBeCloseTo(wanted)
+  expect(g.center.x).toBeCloseTo(80 + wanted)
+  expect(g.center.y).toBeCloseTo(30 + wanted)
+  expect(deserialize(serialize(store.document))).toEqual(store.document)
+  store.undo()
+  expect(store.document).toEqual(before)
+  store.execute(setDimension({ kind: 'dimension', measure: 'radius', edge: id, value: r }))
+  expect(() => store.execute(touch(side))).toThrow(ConstraintConflict)
+})
+it('uses free Bézier handles when fixed endpoints cannot translate', () => {
+  const { store, a, b, geometry, check } = setup(
+    cubic(p(0, 0), p(10, 10), p(20, 10), p(30, 0)),
+    line(p(15, 15), p(15, 30)),
+  )
+  for (const node of [...a.endpoints, b.endpoints[0]])
+    store.execute(toggleConstraint({ kind: 'fixed', node, at: store.document.nodes[node]!.pos }))
+  store.execute(
+    toggleConstraint({
+      kind: 'alignment',
+      mode: 'onCurve',
+      edge: a.id,
+      ref: nodeRef(b.endpoints[0]),
+    }),
+  )
+  expect(closestPoint(geometry(a), p(15, 15)).distance).toBeCloseTo(0)
+  check()
+})

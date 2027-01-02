@@ -349,7 +349,7 @@ describe('welded-drag integrity', () => {
     expect(store.document).toEqual(before)
   })
 
-  it('mirrors a selection without tearing welds, demoting arcs to a cubic chain', () => {
+  it('mirrors a selection without tearing welds, preserving circular arcs', () => {
     const a = arc(vec2(50, 0), 30, 0, Math.PI, true) // 180° → two cubic spans
     const p = arcStart(a)
     const { segments } = weldSegments([
@@ -363,8 +363,12 @@ describe('welded-drag integrity', () => {
 
     store.execute(transformSegments(ids, compose(scaling(-1, 1))))
     expectNetworkIntact(store.document)
-    expect(store.document.segments[segments[0]!.id]!.geometry.kind).toBe('cubic')
-    expect(Object.keys(store.document.segments).length).toBeGreaterThan(2) // arc demoted to a chain
+    expect(store.document.segments[segments[0]!.id]!.geometry).toMatchObject({
+      kind: 'arc',
+      ccw: false,
+      radius: 30,
+    })
+    expect(Object.keys(store.document.segments)).toHaveLength(2)
 
     store.undo()
     expect(store.document).toEqual(before) // arc restored exactly

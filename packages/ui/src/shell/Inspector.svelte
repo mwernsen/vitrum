@@ -584,7 +584,7 @@
           </div>
         {/each}
         {#if points.length === 1 && !selectedSegments.length}<p class="hint">
-            Shift-click another point to align them, or a straight edge to use its midpoint.
+            Drag a point to reshape. Shift-click another point or edge to add a constraint.
           </p>{/if}
         {#if viewMode === 'design'}<ConstraintList {edit} {unit} readonly={readOnly} />{/if}
       </div>

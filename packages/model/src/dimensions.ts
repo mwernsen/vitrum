@@ -17,6 +17,7 @@ export type Dimension = {
   | { readonly measure: 'angle'; readonly first: string; readonly second: string }
 )
 export type Alignment = { readonly kind: 'alignment' } & (
+  | { readonly mode: 'equalSpans'; readonly sides: readonly (readonly string[])[] }
   | { readonly mode: 'regular'; readonly sides: readonly (readonly string[])[] }
   | { readonly mode: 'equalSides'; readonly sides: readonly (readonly string[])[] }
   | { readonly mode: 'circular'; readonly edge: string }
@@ -89,6 +90,23 @@ export function validDrivingRule(doc: Project, r: DrivingRule) {
     }
   }
   if (r.mode === 'circular') return doc.segments[r.edge]?.geometry.kind === 'arc'
+  if (r.mode === 'equalSpans') {
+    return (
+      Array.isArray(r.sides) &&
+      r.sides.length === 2 &&
+      r.sides.every(
+        (side) =>
+          Array.isArray(side) &&
+          side.length > 0 &&
+          side.every(
+            (id, i) =>
+              line(id) &&
+              (!i || doc.segments[side[i - 1]!]!.endpoints[1] === doc.segments[id]!.endpoints[0]),
+          ),
+      ) &&
+      new Set(r.sides.flat()).size === r.sides.flat().length
+    )
+  }
   if (r.mode === 'regular' || r.mode === 'equalSides') {
     if (
       !Array.isArray(r.sides) ||
