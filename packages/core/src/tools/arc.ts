@@ -89,7 +89,10 @@ function commitFrom(state: ArcState, third: Vec2): ToolStep<ArcState> {
   const geometry = build(state.mode, [...state.points, third])
   const reset: ArcState = { ...INITIAL, mode: state.mode }
   if (!geometry) return { state: reset }
-  return { state: reset, commit: [{ geometry, role: 'lead' satisfies DrawRole }] }
+  return {
+    state: reset,
+    commit: [{ geometry, circular: geometry.kind === 'arc', role: 'lead' satisfies DrawRole }],
+  }
 }
 
 export const arcTool: ToolDef<ArcState> = {

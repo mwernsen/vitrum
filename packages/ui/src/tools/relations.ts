@@ -1,4 +1,7 @@
 import {
+  pairModes,
+  acceptsPoint,
+  symmetryAllowed,
   edgeDimensions,
   measuredValue,
   type Dimension,
@@ -20,6 +23,14 @@ export function relationLabel(r: Constraint) {
   if (r.kind === 'dimension') return r.measure
   if (r.kind === 'alignment')
     return {
+      regular: 'Regular polygon',
+      equalSides: 'Equal sides',
+      circular: 'Keep circular',
+      symmetric: 'Symmetric',
+      concentric: 'Concentric',
+      equalRadius: 'Equal radius',
+      tangent: 'Tangent',
+      onCurve: 'Point on curve',
       parallel: 'Parallel',
       perpendicular: 'Perpendicular',
       collinear: 'Collinear',
@@ -43,6 +54,11 @@ export function relationLabel(r: Constraint) {
         : 'Vertical'
 }
 
+function orderedEdges(edges: readonly Segment[]) {
+  return edges[1]?.role === 'construction'
+    ? ([edges[1], edges[0]!] as const)
+    : ([edges[0]!, edges[1]!] as const)
+}
 export function relationOptions(
   doc: Project,
   points: readonly SketchPoint[],
@@ -73,13 +89,28 @@ export function relationOptions(
       }
     }
   }
+  const second = points[1]
   if (
-    !points.length &&
-    edges.length === 2 &&
-    edges.every((e) => e.geometry.kind === 'line' && e.role !== 'construction')
-  ) {
-    for (const mode of ['parallel', 'perpendicular', 'collinear', 'equal'] as const)
-      options.push({ kind: 'alignment', mode, first: edges[0]!.id, second: edges[1]!.id })
+    points.length === 2 &&
+    edges.length === 1 &&
+    edge &&
+    first &&
+    second &&
+    first.kind !== 'midpoint' &&
+    second.kind !== 'midpoint' &&
+    symmetryAllowed(edge, first, second)
+  )
+    options.push({
+      kind: 'alignment',
+      mode: 'symmetric',
+      axis: edge.id,
+      left: first,
+      right: second,
+    })
+  if (!points.length && edges.length === 2) {
+    const [a, b] = orderedEdges(edges)
+    for (const mode of pairModes(a, b))
+      options.push({ kind: 'alignment', mode, first: a.id, second: b.id })
   }
   const pair = [...points]
   if (
@@ -116,11 +147,15 @@ export function relationOptions(
     first &&
     first.kind !== 'midpoint' &&
     edges.length === 1 &&
-    edge?.geometry.kind === 'line' &&
-    edge.role !== 'construction' &&
-    !(first.kind === 'node' && edge.endpoints.includes(first.id))
+    edge &&
+    acceptsPoint(edge, first)
   )
-    options.push({ kind: 'alignment', mode: 'onLine', ref: first, edge: edge.id })
+    options.push({
+      kind: 'alignment',
+      mode: edge.geometry.kind === 'line' ? 'onLine' : 'onCurve',
+      ref: first,
+      edge: edge.id,
+    })
   const selected = (p: SketchPoint) => points.some((q) => pointKey(p) === pointKey(q))
   const related = Object.values(doc.constraints).filter((r) => {
     if (r.kind === 'dimension' || r.kind === 'alignment') return false
@@ -146,6 +181,16 @@ export function dimensionOptions(
   const options: Dimension[] = []
   const edge = edges[0]
   if (!points.length && edges.length === 1 && edge) options.push(...edgeDimensions(edge))
+  const point = points[0]
+  if (
+    points.length === 1 &&
+    point &&
+    point.kind !== 'midpoint' &&
+    edges.length === 1 &&
+    edge &&
+    acceptsPoint(edge, point)
+  )
+    options.push({ kind: 'dimension', measure: 'normal', ref: point, edge: edge.id, value: 0 })
   if (!edges.length && points.length === 2)
     options.push({
       kind: 'dimension',
@@ -154,16 +199,12 @@ export function dimensionOptions(
       to: points[1]!,
       value: 0,
     })
-  if (
-    !points.length &&
-    edges.length === 2 &&
-    edges.every((e) => e.geometry.kind === 'line' && e.role !== 'construction')
-  )
+  if (!points.length && edges.length === 2 && edges.every((e) => e.geometry.kind === 'line'))
     options.push({
       kind: 'dimension',
       measure: 'angle',
-      first: edges[0]!.id,
-      second: edges[1]!.id,
+      first: orderedEdges(edges)[0].id,
+      second: orderedEdges(edges)[1].id,
       value: 0,
     })
   return options.map((r) => {
@@ -178,15 +219,17 @@ export function dimensionOptions(
             ...(enabled && existing.label ? { label: existing.label } : {}),
           }
     const label =
-      r.measure === 'distance'
-        ? edge
-          ? 'Length'
-          : 'Distance'
-        : r.measure === 'angle'
-          ? 'Angle'
-          : r.measure === 'radius'
-            ? 'Radius'
-            : 'Diameter'
+      r.measure === 'normal'
+        ? 'Distance'
+        : r.measure === 'distance'
+          ? edge
+            ? 'Length'
+            : 'Distance'
+          : r.measure === 'angle'
+            ? 'Angle'
+            : r.measure === 'radius'
+              ? 'Radius'
+              : 'Diameter'
     return {
       rule,
       label,

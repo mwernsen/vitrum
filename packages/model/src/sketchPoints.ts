@@ -29,7 +29,7 @@ export function pointPosition(doc: Project, p: SketchPoint): Vec2 | undefined {
 }
 
 export function sketchPoints(s: Segment): SketchPoint[] {
-  if (s.role === 'construction') return []
+  if (s.role === 'construction' && s.geometry.kind === 'line') return []
   const [a, b] = s.endpoints
   const ends: SketchPoint[] = [
     { kind: 'node', id: a },

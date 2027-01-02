@@ -1099,7 +1099,7 @@
         <DimensionOverlay {edit} {viewport} />
       {/if}
       {#if editing() && edit && !edit.draft && !edit.dimensionMode && (edit.options.length || edit.dimensionOptions.length) && !edit.preview && !edit.draggingPoint}
-        {@const at = edit.selectedPoints[0]?.at ?? edit.selectionBBox?.min}
+        {@const at = edit.selectedPoints[0]?.at ?? edit.selectionBBox?.min ?? edit.guideAnchor}
         {#if at}
           {@const pos = worldToScreen(viewport.transform, at)}
           <ConstraintControls

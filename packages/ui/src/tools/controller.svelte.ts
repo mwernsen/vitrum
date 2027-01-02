@@ -38,6 +38,7 @@ import { closestPoint, isLine, sub, type Vec2 } from '@vitrum/geometry'
 import {
   addSegmentsWelded,
   replaceSegments,
+  withDraftConstraints,
   segmentsFromDrafts,
   type Command,
   type Node,
@@ -321,7 +322,7 @@ export class ToolController {
     this.guideMode === 'parallel'
       ? this.active
         ? 'Click to place, or point to a side and type the offset, then Enter.'
-        : 'Click a straight guide to copy its direction.'
+        : 'Click a straight guide to stay parallel to it.'
       : null,
   )
 
@@ -407,13 +408,13 @@ export class ToolController {
       if (!this.#host.viewport.guidesVisible) return
       const pointer = screenToWorld(this.#host.viewport.transform, screen)
       let radius = 8 / this.#host.viewport.transform.scale
-      let reference: { at: Vec2; guideDirection: Vec2 } | undefined
-      for (const { role, geometry } of this.#host.getSegments()) {
+      let reference: { at: Vec2; guideDirection: Vec2; guideId: string } | undefined
+      for (const { id, role, geometry } of this.#host.getSegments()) {
         if (role !== 'construction' || !isLine(geometry)) continue
         const hit = closestPoint(geometry, pointer)
         if (hit.distance > radius) continue
         radius = hit.distance
-        reference = { at: hit.point, guideDirection: sub(geometry.b, geometry.a) }
+        reference = { guideId: id, at: hit.point, guideDirection: sub(geometry.b, geometry.a) }
       }
       if (reference) this.#dispatch({ type: 'down', ...reference })
       return
@@ -596,7 +597,9 @@ export class ToolController {
         .getSegments()
         .filter((s) => s.role === 'border')
         .map((s) => s.id)
-      this.#host.execute(replaceSegments(existing, segments))
+      this.#host.execute(
+        withDraftConstraints(replaceSegments(existing, segments), drafts, segments),
+      )
       return
     }
     // Weld the gesture into the network: coincident endpoints within it share a node, an endpoint

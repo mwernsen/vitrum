@@ -415,3 +415,36 @@ describe('constraint inspector', () => {
     expect(edit.allConstraints).toHaveLength(2)
   })
 })
+
+it('offers symmetry on two points and a guide and hides guide annotations with guides', () => {
+  const { store, edit, viewport, selection } = setup()
+  const { segments } = weldSegments([
+    { geometry: line(vec2(50, -100000), vec2(50, 100000)), role: 'construction' },
+  ])
+  store.execute(addSegments(segments))
+  const click = (x: number, y: number, shift = false) => {
+    edit.pointerDown(vec2(x, y), { ...mods, shift })
+    edit.pointerUp(vec2(x, y), { ...mods, shift })
+  }
+  click(0, 0)
+  click(100, 0, true)
+  click(50, 50, true)
+  expect(edit.options.map((o) => o.label)).toEqual(['Symmetric'])
+  edit.constrain(edit.options[0]!.rule)
+  selection.replace([segments[0]!.id])
+  expect(edit.selectedConstraints[0]?.label).toBe('Symmetric')
+  expect(edit.visibleConstraints).toHaveLength(1)
+  viewport.toggleGuides()
+  expect(edit.visibleConstraints).toHaveLength(0)
+  expect(edit.allConstraints).toHaveLength(1)
+})
+
+it('drives normal distance by picking a point then an edge with Dimension', () => {
+  const { edit } = setup()
+  edit.chooseDimension()
+  for (const at of [vec2(100, 80), vec2(25, 0)]) {
+    edit.pointerDown(at, mods)
+    edit.pointerUp(at, mods)
+  }
+  expect(edit.draft?.rule).toMatchObject({ measure: 'normal', value: 80 })
+})

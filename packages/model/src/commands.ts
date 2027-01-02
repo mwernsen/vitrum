@@ -492,18 +492,44 @@ export function splitSegmentAtNode(
         },
         'splitSegmentAtNode',
       ).apply(doc)
+      // A junction subdivides a side without introducing a polygon corner.
+      const constraints = { ...doc.constraints }
+      let updated = false
+      for (const [key, r] of Object.entries(doc.constraints)) {
+        if (r.kind !== 'alignment') continue
+        if ('sides' in r && r.sides.some((side) => side.includes(segmentId))) {
+          constraints[key] = {
+            ...r,
+            sides: r.sides.map((side) =>
+              side.flatMap((id) => (id === segmentId ? [id, newSegmentId] : [id])),
+            ),
+          }
+          updated = true
+        }
+        if (r.mode === 'circular' && r.edge === segmentId) {
+          constraints['circular:' + newSegmentId] = { ...r, edge: newSegmentId }
+          updated = true
+        }
+      }
       const inherited = Object.values(doc.constraints).filter(
         (r) => 'segment' in r && r.segment === segmentId,
       )
-      if (!inherited.length) return split
-      const constraints = { ...doc.constraints }
+      if (!inherited.length && !updated) return split
       for (const rule of inherited)
         if ('segment' in rule)
           constraints[rule.kind + ':' + newSegmentId] = { ...rule, segment: newSegmentId }
       return { ...split, constraints }
     },
     invert: (before) => {
-      if (Object.values(before.constraints).some((r) => 'segment' in r && r.segment === segmentId))
+      if (
+        Object.values(before.constraints).some(
+          (r) =>
+            ('segment' in r && r.segment === segmentId) ||
+            (r.kind === 'alignment' &&
+              ((r.mode === 'circular' && r.edge === segmentId) ||
+                ('sides' in r && r.sides.some((side) => side.includes(segmentId))))),
+        )
+      )
         return replaceProject(before)
       const original = before.segments[segmentId]
       if (!original)

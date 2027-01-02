@@ -107,7 +107,7 @@ function referencesExist(doc: Project, rule: Constraint): boolean {
       )
     case 'horizontal':
     case 'vertical':
-      return isRail(doc.segments[rule.segment])
+      return doc.segments[rule.segment]?.geometry.kind === 'line'
     default:
       return false
   }
@@ -285,22 +285,41 @@ export function solveConstraints(before: Project, doc: Project): Project {
   // Editing a neighbouring segment can otherwise silently demote an arc to cubics.
   for (const [, r] of entries) {
     if (
-      r.kind === 'dimension' &&
+      ((r.kind === 'dimension' && r.measure !== 'normal') ||
+        (r.kind === 'alignment' && r.mode === 'circular')) &&
       'edge' in r &&
       doc.segments[r.edge] &&
       doc.segments[r.edge]!.geometry.kind !== 'arc'
     )
-      throw new ConstraintConflict('Release the size dimension before converting this curve.')
+      throw new ConstraintConflict(
+        r.kind === 'alignment'
+          ? 'Release Keep circular before stretching this curve.'
+          : 'Release the size dimension before converting this curve.',
+      )
+    for (const id of 'ref' in r
+      ? [r.edge]
+      : r.kind === 'alignment' && 'first' in r
+        ? [r.first, r.second]
+        : []) {
+      if (
+        before.segments[id]?.geometry.kind === 'arc' &&
+        doc.segments[id] &&
+        doc.segments[id]!.geometry.kind !== 'arc'
+      )
+        throw new ConstraintConflict('Release the curve relation before converting this arc.')
+    }
     const refs =
-      'from' in r
-        ? [r.from, r.to]
-        : 'ref' in r
-          ? [r.ref]
-          : r.kind === 'relation'
-            ? [r.point, r.target]
-            : r.kind === 'pin'
-              ? [r.point]
-              : []
+      'axis' in r
+        ? [r.left, r.right]
+        : 'from' in r
+          ? [r.from, r.to]
+          : 'ref' in r
+            ? [r.ref]
+            : r.kind === 'relation'
+              ? [r.point, r.target]
+              : r.kind === 'pin'
+                ? [r.point]
+                : []
     for (const ref of refs) {
       if (
         ref.kind === 'center' &&
@@ -336,7 +355,9 @@ export function solveConstraints(before: Project, doc: Project): Project {
         )
     }
   }
-  if (rules.some((r) => r.kind === 'dimension' || r.kind === 'alignment'))
+  if (
+    rules.some((r) => r.kind === 'dimension' || (r.kind === 'alignment' && r.mode !== 'circular'))
+  )
     return solveDriving(before, { ...doc, constraints })
   const xs = solveAxis(before, doc, rules, 'x'),
     ys = solveAxis(before, doc, rules, 'y')

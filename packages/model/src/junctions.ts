@@ -1,6 +1,7 @@
 import { closestPoint, distance, splitAt, type Vec2 } from '@vitrum/geometry'
 
 import { addSegments, sequence, splitSegmentAtNode, type Command } from './commands'
+import { toggleConstraint, type Constraint } from './constraints'
 import { newNodeId, newSegmentId } from './ids'
 import { geometryEndpoints, segmentsFromDrafts, setGeometryEndpoint, vecKey } from './nodes'
 import type { Node, NodeId, Segment, SegmentGeometry, SegmentId } from './types'
@@ -41,6 +42,12 @@ export interface NetworkLike {
 export interface SegmentDraftLike {
   readonly geometry: SegmentGeometry
   readonly role: Segment['role']
+  /** Optional tool intent, resolved against the final welded segment id. */
+  readonly axis?: 'horizontal' | 'vertical'
+  readonly parallelTo?: string
+  readonly circular?: boolean
+  /** Group intent is attached to the first draft of a closed ring. */
+  readonly ring?: 'regular' | 'equalSides'
 }
 
 /** Where one draft endpoint landed on an existing segment, before the split chain is planned. */
@@ -193,6 +200,30 @@ export function addSegmentsWelded(
   tolerance = JUNCTION_TOLERANCE,
 ): Command {
   const plan = planWeldedCommit(network, drafts, tolerance)
-  if (plan.splits.length === 0) return addSegments(plan.segments)
-  return sequence([...plan.splits, addSegments(plan.segments)])
+  const commands = [...plan.splits, addSegments(plan.segments)]
+  return withDraftConstraints(
+    commands.length === 1 ? commands[0]! : sequence(commands),
+    drafts,
+    plan.segments,
+  )
+}
+
+// Both welded geometry and replacement contours resolve tool intent only once
+// final ids exist. Ordinary lines never acquire rules based on their appearance.
+export function withDraftConstraints(
+  create: Command,
+  drafts: readonly SegmentDraftLike[],
+  segments: readonly Segment[],
+): Command {
+  const rules: Constraint[] = []
+  drafts.forEach(({ axis, circular, parallelTo }, i) => {
+    const id = segments[i]!.id
+    if (axis) rules.push({ kind: axis, segment: id })
+    if (circular) rules.push({ kind: 'alignment', mode: 'circular', edge: id })
+    if (parallelTo)
+      rules.push({ kind: 'alignment', mode: 'parallel', first: parallelTo, second: id })
+  })
+  const ring = drafts[0]?.ring
+  if (ring) rules.push({ kind: 'alignment', mode: ring, sides: segments.map((s) => [s.id]) })
+  return rules.length ? sequence([create, ...rules.map(toggleConstraint)]) : create
 }

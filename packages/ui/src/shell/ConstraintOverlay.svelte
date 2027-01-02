@@ -13,7 +13,7 @@
   const badges = $derived.by(() => {
     const occupied = new SvelteSet<string>()
     const result: { id: string; x: number; y: number; name: ReturnType<typeof symbolFor> }[] = []
-    for (const row of edit.allConstraints) {
+    for (const row of edit.visibleConstraints) {
       if (row.rule.kind === 'dimension') continue
       const anchors = row.locations.length
         ? row.locations

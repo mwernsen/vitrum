@@ -1,4 +1,5 @@
 import { arcSweep, distance, EPS, vec2, type Vec2 } from '@vitrum/geometry'
+import { acceptsPoint, pairModes, projection, symmetryAllowed } from './edgeRules'
 import { pointKey, pointPosition, type SketchPoint, type MovablePoint } from './sketchPoints'
 import type { Project, Segment } from './types'
 import { ConstraintConflict } from './constraintConflict'
@@ -12,32 +13,60 @@ export type Dimension = {
 } & (
   | { readonly measure: 'distance'; readonly from: SketchPoint; readonly to: SketchPoint }
   | { readonly measure: 'radius' | 'diameter'; readonly edge: string }
+  | { readonly measure: 'normal'; readonly ref: MovablePoint; readonly edge: string }
   | { readonly measure: 'angle'; readonly first: string; readonly second: string }
 )
 export type Alignment = { readonly kind: 'alignment' } & (
+  | { readonly mode: 'regular'; readonly sides: readonly (readonly string[])[] }
+  | { readonly mode: 'equalSides'; readonly sides: readonly (readonly string[])[] }
+  | { readonly mode: 'circular'; readonly edge: string }
   | {
-      readonly mode: 'parallel' | 'perpendicular' | 'collinear' | 'equal'
+      readonly mode:
+        | 'parallel'
+        | 'perpendicular'
+        | 'collinear'
+        | 'equal'
+        | 'concentric'
+        | 'equalRadius'
+        | 'tangent'
       readonly first: string
       readonly second: string
     }
-  | { readonly mode: 'onLine'; readonly ref: MovablePoint; readonly edge: string }
+  | {
+      readonly mode: 'symmetric'
+      readonly axis: string
+      readonly left: MovablePoint
+      readonly right: MovablePoint
+    }
+  | { readonly mode: 'onLine' | 'onCurve'; readonly ref: MovablePoint; readonly edge: string }
 )
 export type DrivingRule = Dimension | Alignment
 export const nodeRef = (id: string): MovablePoint => ({ kind: 'node', id })
 export function drivingKey(r: DrivingRule) {
   const pair = (a: string, b: string) => JSON.stringify([a, b].sort())
+  if ('sides' in r) return r.mode + ':' + JSON.stringify(r.sides.map((side) => side[0]).sort())
+  if (r.kind === 'alignment' && r.mode === 'circular') return 'circular:' + r.edge
   if ('from' in r) return 'distance:' + pair(pointKey(r.from), pointKey(r.to))
   if ('first' in r)
     return (r.kind === 'dimension' ? 'angle' : r.mode) + ':' + pair(r.first, r.second)
-  if ('ref' in r) return 'onLine:' + JSON.stringify([pointKey(r.ref), r.edge])
+  if ('axis' in r)
+    return 'symmetric:' + JSON.stringify([r.axis, pair(pointKey(r.left), pointKey(r.right))])
+  if ('ref' in r)
+    return (
+      (r.kind === 'dimension' ? r.measure : r.mode) +
+      ':' +
+      JSON.stringify([pointKey(r.ref), r.edge])
+    )
   return 'radius:' + r.edge
 }
 
 export function validDrivingRule(doc: Project, r: DrivingRule) {
-  const line = (id: string) =>
-    doc.segments[id]?.geometry.kind === 'line' && doc.segments[id]?.role !== 'construction'
+  const line = (id: string) => doc.segments[id]?.geometry.kind === 'line'
   const point = (p: SketchPoint) =>
     p && ['center', 'node', 'midpoint'].includes(p.kind) && !!pointPosition(doc, p)
+  const movable = (p: MovablePoint) => point(p) && ['center', 'node'].includes(p.kind)
+  const pointEdge = (id: string, p: MovablePoint) =>
+    !!doc.segments[id] && movable(p) && acceptsPoint(doc.segments[id]!, p)
   if (r.kind === 'dimension') {
     if (
       !Number.isFinite(r.value) ||
@@ -46,6 +75,8 @@ export function validDrivingRule(doc: Project, r: DrivingRule) {
     )
       return false
     switch (r.measure) {
+      case 'normal':
+        return pointEdge(r.edge, r.ref)
       case 'distance':
         return point(r.from) && point(r.to) && pointKey(r.from) !== pointKey(r.to)
       case 'diameter':
@@ -57,13 +88,37 @@ export function validDrivingRule(doc: Project, r: DrivingRule) {
         return false
     }
   }
-  if (r.mode === 'onLine')
-    return line(r.edge) && point(r.ref) && ['node', 'center'].includes(r.ref.kind)
+  if (r.mode === 'circular') return doc.segments[r.edge]?.geometry.kind === 'arc'
+  if (r.mode === 'regular' || r.mode === 'equalSides') {
+    if (
+      !Array.isArray(r.sides) ||
+      r.sides.length < 3 ||
+      !r.sides.every((side) => Array.isArray(side) && side.length)
+    )
+      return false
+    const ids = r.sides.flat()
+    return (
+      new Set(ids).size === ids.length &&
+      ids.every(
+        (id, i) =>
+          line(id) &&
+          doc.segments[id]!.endpoints[1] === doc.segments[ids[(i + 1) % ids.length]!]?.endpoints[0],
+      )
+    )
+  }
+  if (r.mode === 'symmetric')
+    return (
+      line(r.axis) &&
+      movable(r.left) &&
+      movable(r.right) &&
+      symmetryAllowed(doc.segments[r.axis]!, r.left, r.right)
+    )
+  if ('ref' in r)
+    return pointEdge(r.edge, r.ref) && r.mode === (line(r.edge) ? 'onLine' : 'onCurve')
   return (
-    ['parallel', 'perpendicular', 'collinear', 'equal'].includes(r.mode) &&
-    r.first !== r.second &&
-    line(r.first) &&
-    line(r.second)
+    !!doc.segments[r.first] &&
+    !!doc.segments[r.second] &&
+    pairModes(doc.segments[r.first]!, doc.segments[r.second]!).includes(r.mode)
   )
 }
 
@@ -84,6 +139,10 @@ export function lineAngle(a: Vec2, b: Vec2, c: Vec2, d: Vec2) {
 }
 
 export function dimensionPoints(doc: Project, r: Dimension): Vec2[] {
+  if ('ref' in r) {
+    const p = pointPosition(doc, r.ref)!
+    return [p, projection(doc.segments[r.edge]!.geometry, p)]
+  }
   if ('from' in r) return [pointPosition(doc, r.from)!, pointPosition(doc, r.to)!]
   if ('first' in r) return rays(doc, r.first, r.second).map((p) => pointPosition(doc, p)!)
   const g = doc.segments[r.edge]!.geometry
@@ -119,7 +178,7 @@ export function setDimension(rule: Dimension): Command {
 // Geometry providers advertise the measurements that are intrinsic to an
 // edge. A length is a point pair, so it remains valid after a line split.
 export function edgeDimensions(s: Segment): Dimension[] {
-  if (s.role === 'construction') return []
+  if (s.role === 'construction' && s.geometry.kind === 'line') return []
   const g = s.geometry
   switch (g.kind) {
     case 'line':

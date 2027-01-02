@@ -589,6 +589,7 @@
         {#if viewMode === 'design'}<ConstraintList {edit} {unit} readonly={readOnly} />{/if}
       </div>
     {:else if segmentSelected && hasGuide}
+      {#if edit && viewMode === 'design'}<ConstraintList {edit} {unit} readonly={readOnly} />{/if}
       <div class="pad">
         <Button size="sm" variant="ghost" onclick={() => edit?.deleteSelection()}>
           {single ? 'Delete guide' : 'Delete selection'}

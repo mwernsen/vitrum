@@ -141,11 +141,24 @@ function squareOff(start: Vec2, end: Vec2): Vec2 {
   return vec2(start.x + Math.sign(dx || 1) * size, start.y + Math.sign(dy || 1) * size)
 }
 
+function rectangularSpan(role: DrawRole): SpanConfig['build'] {
+  return (start, end, { shift }) =>
+    rectangleDrafts(start, shift ? squareOff(start, end) : end, role).map(
+      (draft, i): SegmentDraft => {
+        const g = draft.geometry
+        if (g.kind !== 'line') return draft
+        return {
+          ...draft,
+          axis: g.a.y === g.b.y ? 'horizontal' : 'vertical',
+          ...(shift && i === 0 ? { ring: 'equalSides' as const } : {}),
+        }
+      },
+    )
+}
 export const rectangleTool: ToolDef<SpanState> = makeSpanTool({
   id: 'rectangle',
   role: 'lead',
-  build: (start, end, { shift }) =>
-    rectangleDrafts(start, shift ? squareOff(start, end) : end, 'lead'),
+  build: rectangularSpan('lead'),
 })
 
 export const POLYGON_SIDES = ['3', '4', '5', '6', '8', '12'] as const
@@ -155,7 +168,9 @@ export const polygonTool: ToolDef<SpanState> = makeSpanTool({
   role: 'lead',
   modes: POLYGON_SIDES,
   build: (center, vertex, { mode }) =>
-    regularPolygonDrafts(center, vertex, Number(mode ?? '6'), 'lead'),
+    regularPolygonDrafts(center, vertex, Number(mode ?? '6'), 'lead').map((d, i) =>
+      i === 0 ? { ...d, ring: 'regular' as const } : d,
+    ),
   hint: (mode) => `${mode ?? '6'}-gon`,
 })
 
@@ -164,14 +179,18 @@ export const circleTool: ToolDef<SpanState> = makeSpanTool({
   role: 'lead',
   modes: ['circle', 'ellipse'],
   build: (center, edge, { shift, mode }) => {
+    const oval = (rx: number, ry: number) =>
+      ellipseDrafts(center, rx, ry, 'lead').map((d) =>
+        d.geometry.kind === 'arc' ? { ...d, circular: true } : d,
+      )
     if (mode === 'ellipse') {
       const rx = Math.abs(edge.x - center.x)
       const ry = Math.abs(edge.y - center.y)
       const r = Math.max(rx, ry)
-      return ellipseDrafts(center, shift ? r : rx, shift ? r : ry, 'lead')
+      return oval(shift ? r : rx, shift ? r : ry)
     }
     const radius = Math.hypot(edge.x - center.x, edge.y - center.y)
-    return ellipseDrafts(center, radius, radius, 'lead')
+    return oval(radius, radius)
   },
   hint: (mode) => mode ?? 'circle',
 })
@@ -184,7 +203,6 @@ export const circleTool: ToolDef<SpanState> = makeSpanTool({
 export const borderTool: ToolDef<SpanState> = makeSpanTool({
   id: 'border',
   role: 'border',
-  build: (start, end, { shift }) =>
-    rectangleDrafts(start, shift ? squareOff(start, end) : end, 'border'),
+  build: rectangularSpan('border'),
   hint: () => 'border',
 })

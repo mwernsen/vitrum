@@ -1,6 +1,19 @@
 import { makeViewport } from '@vitrum/core'
-import { distance, vec2, type Line, type Vec2 } from '@vitrum/geometry'
-import { createEmptyProject, type Command, type Project } from '@vitrum/model'
+import { rotation, scaling, distance, vec2, type Line, type Vec2 } from '@vitrum/geometry'
+import {
+  serialize,
+  deserialize,
+  splitSegmentAtNode,
+  transformSegments,
+  toggleConstraint,
+  DocumentStore,
+  moveNode,
+  nodeRef,
+  setDimension,
+  createEmptyProject,
+  type Command,
+  type Project,
+} from '@vitrum/model'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { ViewportController } from '../canvas/viewport.svelte'
@@ -56,6 +69,57 @@ describe('ToolController activation', () => {
 })
 
 describe('ToolController drawing', () => {
+  it('keeps rectangle corners square through a drag and dimension edit with one creation undo', () => {
+    const { tools, commands } = setup()
+    tools.activate('rectangle')
+    tools.pointerDown(vec2(100, 80), { shift: false, alt: false })
+    tools.pointerDown(vec2(0, 0), { shift: false, alt: false })
+    expect(commands).toHaveLength(1)
+    const store = new DocumentStore()
+    store.execute(commands[0]!)
+    const doc = store.document
+    expect(Object.values(doc.constraints).map((r) => r.kind)).toEqual([
+      'horizontal',
+      'vertical',
+      'horizontal',
+      'vertical',
+    ])
+    store.undo()
+    expect(store.document.constraints).toEqual({})
+    expect(store.document.segments).toEqual({})
+    store.redo()
+    expect(store.document).toEqual(doc)
+    const [top, right, bottom, left] = Object.values(doc.segments)
+    store.execute(moveNode(bottom!.endpoints[0], vec2(-20, -10)))
+    expect(store.document.nodes[right!.endpoints[0]]!.pos).toEqual(vec2(-20, 80))
+    expect(store.document.nodes[left!.endpoints[0]]!.pos).toEqual(vec2(100, -10))
+    store.execute(
+      setDimension({
+        kind: 'dimension',
+        measure: 'distance',
+        from: nodeRef(top!.endpoints[0]),
+        to: nodeRef(top!.endpoints[1]),
+        value: 150,
+      }),
+    )
+    for (const s of Object.values(store.document.segments)) {
+      const g = s.geometry as Line
+      if (s.id === top!.id || s.id === bottom!.id) {
+        expect(g.a.y).toBeCloseTo(g.b.y)
+        expect(distance(g.a, g.b)).toBeCloseTo(150)
+      } else expect(g.a.x).toBeCloseTo(g.b.x)
+    }
+  })
+  it('leaves a rectangular outline drawn with Line unconstrained', () => {
+    const { tools, project } = setup()
+    tools.activate('line')
+    for (const at of [vec2(0, 0), vec2(80, 0), vec2(80, 50), vec2(0, 50), vec2(0, 0)])
+      tools.pointerDown(at, { shift: false, alt: false })
+    tools.handleKeyDown(key('Enter'))
+    expect(Object.keys(project().segments)).toHaveLength(4)
+    expect(project().constraints).toEqual({})
+  })
+
   it('a polyline gesture emits exactly one command with welded spans', () => {
     const { tools, commands, project } = setup()
     tools.activate('line')
@@ -490,4 +554,130 @@ it('offsets from either side in display units and cancels without changing the s
   tools.handleKeyDown(key('Enter'))
   expect(commands).toHaveLength(2)
   expect(Object.values(project().segments).map((s) => (s.geometry as Line).a.y)).toEqual([0, -25.4])
+})
+
+describe('Shape intent', () => {
+  function drawing() {
+    const { tools, commands } = setup()
+    const click = (x: number, y: number, shift = false) =>
+      tools.pointerDown(vec2(x, y), { shift, alt: false })
+    function store() {
+      const result = new DocumentStore()
+      for (const command of commands) result.execute(command)
+      return result
+    }
+    return { tools, click, store }
+  }
+  it.each(['rectangle', 'border'] as const)(
+    'preserves a Shift square from %s until equal length is removed',
+    (tool) => {
+      const d = drawing()
+      d.tools.activate(tool)
+      d.click(0, 0)
+      d.click(60, 40, true)
+      const s = d.store()
+      const [a, b] = Object.values(s.document.segments)
+      const length = {
+        kind: 'dimension',
+        measure: 'distance',
+        from: nodeRef(a!.endpoints[0]),
+        to: nodeRef(a!.endpoints[1]),
+        value: 100,
+      } as const
+      s.execute(splitSegmentAtNode(a!.id, 0.5, 'tail', 'mid'))
+      s.execute(setDimension(length))
+      const height = () => {
+        const g = s.document.segments[b!.id]!.geometry as Line
+        return distance(g.a, g.b)
+      }
+      expect(height()).toBeCloseTo(100)
+      const equal = Object.values(s.document.constraints).find(
+        (r) => r.kind === 'alignment' && r.mode === 'equalSides',
+      )!
+      expect(deserialize(serialize(s.document))).toEqual(s.document)
+      s.execute(toggleConstraint(equal))
+      s.execute(setDimension({ ...length, value: 80 }))
+      expect(height()).toBeCloseTo(100)
+    },
+  )
+  it.each([3, 4, 5, 6, 8, 12])(
+    'keeps a %i-gon regular on drag, dimension edit and side split',
+    (count) => {
+      const d = drawing()
+      d.tools.activate('polygon')
+      d.tools.chooseVariant([3, 4, 5, 6, 8, 12].indexOf(count))
+      d.click(0, 0)
+      d.click(50, 0)
+      const s = d.store()
+      const edges = Object.values(s.document.segments)
+      expect(edges).toHaveLength(count)
+      const a = edges[0]!
+      s.execute(moveNode(a.endpoints[0], vec2(80, 10)))
+      expect(distance(s.document.nodes[a.endpoints[0]]!.pos, vec2(80, 10))).toBeCloseTo(0)
+      s.execute(splitSegmentAtNode(a.id, 0.5, 'tail', 'mid'))
+      s.execute(
+        setDimension({
+          kind: 'dimension',
+          measure: 'distance',
+          from: nodeRef(a.endpoints[0]),
+          to: nodeRef(a.endpoints[1]),
+          value: 70,
+        }),
+      )
+      const pts = edges.map((e) => s.document.nodes[e.endpoints[0]]!.pos)
+      for (const [i, p] of pts.entries()) {
+        expect(distance(p, pts[(i + 1) % count]!)).toBeCloseTo(70)
+        expect(distance(p, pts[(i + 2) % count]!)).toBeCloseTo(140 * Math.cos(Math.PI / count))
+      }
+      expect(deserialize(serialize(s.document))).toEqual(s.document)
+      s.undo()
+      s.undo()
+      s.undo()
+      s.undo()
+      expect(Object.keys(s.document.constraints)).toHaveLength(0)
+    },
+  )
+  it.each(['circle', 'arc'] as const)('keeps a %s circular until released', (tool) => {
+    const d = drawing()
+    d.tools.activate(tool)
+    d.click(0, 0)
+    d.click(50, 0)
+    if (tool === 'arc') d.click(25, 25)
+    const s = d.store(),
+      id = Object.keys(s.document.segments)[0]!
+    const stretch = transformSegments([id], scaling(2, 1))
+    expect(() => s.execute(stretch)).toThrow(/circular/)
+    s.execute(transformSegments([id], scaling(2)))
+    expect(s.document.segments[id]!.geometry.kind).toBe('arc')
+    s.execute(toggleConstraint({ kind: 'alignment', mode: 'circular', edge: id }))
+    s.execute(stretch)
+    expect(s.document.segments[id]!.geometry.kind).toBe('cubic')
+  })
+  it('creates axis rules and follows the original angled guide after rotation', () => {
+    const d = drawing()
+    d.tools.activate('guide')
+    d.click(0, 0)
+    d.tools.chooseGuide(1)
+    d.click(0, 0)
+    d.tools.chooseGuide(2)
+    d.click(0, 0)
+    d.click(100, 50)
+    d.tools.chooseGuide(4)
+    d.click(80, 40)
+    d.click(80, 90)
+    const s = d.store()
+    expect(Object.values(s.document.constraints).map((r) => r.kind)).toEqual([
+      'horizontal',
+      'vertical',
+      'alignment',
+    ])
+    const [, , a, b] = Object.keys(s.document.segments)
+    s.execute(transformSegments([a!], rotation(0.35, vec2(0, 0))))
+    const angle = (id: string) => {
+      const g = s.document.segments[id]!.geometry as Line
+      return Math.atan2(g.b.y - g.a.y, g.b.x - g.a.x)
+    }
+    expect(angle(a!)).toBeCloseTo(Math.atan(0.5) + 0.35)
+    expect(angle(b!)).toBeCloseTo(angle(a!))
+  })
 })

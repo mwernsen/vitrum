@@ -77,7 +77,7 @@
           }}
         >
           <label
-            >{r.measure} ({unit(r)})
+            >{r.measure === 'normal' ? 'Perpendicular distance' : r.measure} ({unit(r)})
             <input
               use:focus
               name="size"

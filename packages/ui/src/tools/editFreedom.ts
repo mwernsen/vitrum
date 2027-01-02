@@ -37,6 +37,8 @@ export function editFreedom(doc: Project, ids: readonly string[], point?: Movabl
     }
     const direction = axis === 'x' ? 'vertical' : 'horizontal'
     for (const r of rules) {
+      if (r.kind === 'alignment' && r.mode === 'concentric')
+        link({ kind: 'center', id: r.first }, { kind: 'center', id: r.second })
       if (r.kind === 'dimension' || r.kind === 'alignment') continue
       if (r.kind === 'fixed') locked.add(pointKey(node(r.node)))
       else if (r.kind === 'pin') locked.add(pointKey(r.point))
@@ -74,8 +76,25 @@ export function editFreedom(doc: Project, ids: readonly string[], point?: Movabl
     y = limits('y')
   const anchor = (fallback: Vec2) => vec2(x.pivot ?? fallback.x, y.pivot ?? fallback.y)
   const move = (dx: number, dy: number) => translation(x.locked ? 0 : dx, y.locked ? 0 : dy)
-  const sized = rules.some((r) => r.kind === 'dimension' && 'edge' in r && ids.includes(r.edge))
-  const uniform = circular && (sized || x.pivot !== undefined || y.pivot !== undefined)
+  const sized = rules.some(
+    (r) => r.kind === 'dimension' && r.measure !== 'normal' && 'edge' in r && ids.includes(r.edge),
+  )
+  const linked = rules.some(
+    (r) =>
+      (r.kind === 'alignment' &&
+        'first' in r &&
+        (ids.includes(r.first) || ids.includes(r.second))) ||
+      ('ref' in r && ids.includes(r.edge)),
+  )
+  const preserveShape = rules.some(
+    (r) =>
+      r.kind === 'alignment' &&
+      (('sides' in r && r.sides.flat().every((id) => ids.includes(id))) ||
+        (r.mode === 'circular' && ids.includes(r.edge))),
+  )
+  const uniform =
+    preserveShape ||
+    (circular && (linked || sized || x.pivot !== undefined || y.pivot !== undefined))
   function radialScale(origin: Vec2, to: Vec2, about: Vec2) {
     const span = distance(origin, about)
     const factor = span > EPS ? distance(to, about) / span : 1
