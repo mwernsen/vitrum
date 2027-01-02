@@ -1,4 +1,9 @@
-import { MAX_PANEL_MM, pieceKey, type DetectionResult } from '@vitrum/core'
+import {
+  MAX_PANEL_MM,
+  pieceKey,
+  symmetryAssignmentRouter,
+  type DetectionResult,
+} from '@vitrum/core'
 import { inspectProject } from '@vitrum/drc'
 import { cubic, line, vec2, polygon, pointInPolygon } from '@vitrum/geometry'
 import {
@@ -83,6 +88,7 @@ export const edits = [
     mirror: z.boolean().default(false),
   }),
   action('assign_glass', 'Assign one glass to pieces and their symmetry replicas.', paint),
+  action('unassign_glass', 'Clear glass from pieces and their symmetry replicas.', { pieceIds }),
   action('apply_palette', 'Apply several glass assignments in one edit.', {
     groups: z.array(z.object(paint)).min(1).max(32),
   }),
@@ -101,11 +107,16 @@ export interface Proposal {
   command: Command
   summary: string
   colors?: Map<string, string>
+  affected?: Set<string>
 }
 export function planEdit(
   doc: Project,
   edit: Exclude<Edit, { type: 'number_pieces' | 'undo' | 'redo' }>,
   detect: () => DetectionResult,
+  resolveAssignments?: (
+    detection: DetectionResult,
+    stored: Project['assignments'],
+  ) => ReadonlyMap<string, string>,
 ): Proposal {
   const network = { segments: outputSegments(doc), nodes: doc.nodes }
   switch (edit.type) {
@@ -171,9 +182,36 @@ export function planEdit(
         summary: 'Set symmetry to ' + mode,
       }
     }
+    case 'unassign_glass': {
+      const detection = detect()
+      const { pieces, symLineage = {} } = detection
+      const keys = new Set(pieces.map(pieceKey))
+      const sources = new Set<string>()
+      const patch: Record<string, string | null> = {}
+      const router = symmetryAssignmentRouter(symLineage, doc.assignments)
+      for (const id of edit.pieceIds) {
+        if (!keys.has(id)) throw Error('Unknown piece.')
+        sources.add(router.route(patch, id, null))
+      }
+      const affected = new Set(sources)
+      for (const [replica, source] of Object.entries(symLineage)) {
+        if (!sources.has(source)) continue
+        affected.add(replica)
+      }
+      const command = setGlassAssignments(patch)
+      if (!resolveAssignments)
+        throw Error('Live glass inheritance is unavailable. Use editor review.')
+      const remaining = resolveAssignments(detection, command.apply(doc).assignments)
+      if ([...affected].some((id) => remaining.has(id)))
+        throw Error('Cannot unassign glass inherited from a split or reshaped ancestor.')
+      if (!Object.keys(patch).some((id) => Object.hasOwn(doc.assignments, id)))
+        throw Error('Selected pieces are already unassigned.')
+      return { command, affected, summary: `Unassign glass from ${affected.size} piece(s)` }
+    }
     case 'assign_glass':
     case 'apply_palette': {
       const { pieces, symLineage = {} } = detect()
+      const router = symmetryAssignmentRouter(symLineage, doc.assignments)
       const keys = new Set(pieces.map(pieceKey))
       const assignments = new Map<string, string>()
       const colors = new Map<string, string>()
@@ -187,7 +225,7 @@ export function planEdit(
         if (!Object.hasOwn(doc.glasses, glass.id)) additions.set(glass.id, upsertGlass(glass))
         for (const id of pieceIds) {
           if (!keys.has(id)) throw Error('Unknown piece.')
-          const target = symLineage[id] ?? id
+          const target = router.sourceOf(id)
           if (assignments.has(target) && assignments.get(target) !== glassId)
             throw Error('Conflicting glass for a piece or its replica.')
           assignments.set(target, glassId)
@@ -196,11 +234,11 @@ export function planEdit(
       }
       // A stored replica takes precedence over its source. Clear stale overrides just
       // like the paint tool, including assignments materialised by an earlier save.
-      const patch: Record<string, string | null> = Object.fromEntries(assignments)
+      const patch: Record<string, string | null> = {}
+      for (const [source, glass] of assignments) router.route(patch, source, glass)
       for (const [key, source] of Object.entries(symLineage)) {
         if (!colors.has(source)) continue
         colors.set(key, colors.get(source)!)
-        if (Object.hasOwn(doc.assignments, key)) patch[key] = null
       }
       const command = sequence([...additions.values(), setGlassAssignments(patch)])
       return {

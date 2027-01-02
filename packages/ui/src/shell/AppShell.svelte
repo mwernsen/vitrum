@@ -983,6 +983,14 @@
       }
     if (controller) controller.liveAssignments = () => effectiveGlass
     if (controller)
+      controller.liveDetection = () => {
+        if (!detection) throw Error('Piece detection unavailable.')
+        return detection
+      }
+    if (controller)
+      controller.resolveAssignments = (detection, stored) =>
+        assignments.effectiveAfter(detection, stored)
+    if (controller)
       controller.onBeforeSave = () => {
         normalizeAssignments()
         normalizeNumbering()
@@ -991,6 +999,8 @@
     return () => {
       if (current) current.traceReference = undefined
       if (current) current.liveAssignments = undefined
+      if (current) current.liveDetection = undefined
+      if (current) current.resolveAssignments = undefined
       if (current) current.onBeforeSave = undefined
     }
   })

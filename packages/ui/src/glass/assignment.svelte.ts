@@ -1,4 +1,10 @@
-import { pieceKey, resolveGeneration, type DetectionResult, type Piece } from '@vitrum/core'
+import {
+  pieceKey,
+  resolveGeneration,
+  symmetryAssignmentRouter,
+  type DetectionResult,
+  type Piece,
+} from '@vitrum/core'
 import type { GlassId, PieceId } from '@vitrum/model'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 
@@ -46,13 +52,7 @@ export class AssignmentController {
 
   /** This generation's symmetry orbits (F-052): replica key → the source key it repeats. */
   #symLineage: Readonly<Record<PieceId, PieceId>> = {}
-  /**
-   * The inverse of {@link #symLineage}: source key → every replica key that follows it. A plain
-   * record, not a `Map` — it is a derived lookup index, never read reactively.
-   */
-  #replicasBySource: Record<PieceId, PieceId[]> = {}
-  /** The document's stored assignments, so callers can tell a direct entry from an inherited one. */
-  #stored: Readonly<Record<PieceId, GlassId>> = {}
+  #router = symmetryAssignmentRouter({}, {})
 
   /**
    * Recompute the effective map. Call in an effect whenever detection or the stored assignments
@@ -72,14 +72,8 @@ export class AssignmentController {
       this.#token = detection
       this.#prevOrigins = this.#lastOrigins
     }
-    this.#stored = stored
     this.#symLineage = detection?.symLineage ?? {}
-    this.#replicasBySource = {}
-    for (const [replica, source] of Object.entries(this.#symLineage)) {
-      const list = this.#replicasBySource[source]
-      if (list) list.push(replica)
-      else this.#replicasBySource[source] = [replica]
-    }
+    this.#router = symmetryAssignmentRouter(this.#symLineage, stored)
     const resolved = resolveGeneration(pieces, lineage, stored, this.#prevOrigins, this.#symLineage)
     this.#lastOrigins = resolved.origins
     this.effective = resolved.effective
@@ -92,14 +86,27 @@ export class AssignmentController {
     this.#token = undefined
     this.#primed = false
     this.#symLineage = {}
-    this.#replicasBySource = {}
-    this.#stored = {}
+    this.#router = symmetryAssignmentRouter({}, {})
     this.effective = new SvelteMap()
   }
 
   /** The effective glass id of a piece, or undefined when unassigned. */
   glassFor(piece: Piece): GlassId | undefined {
     return this.effective.get(pieceKey(piece))
+  }
+
+  effectiveAfter(
+    detection: DetectionResult,
+    stored: Readonly<Record<PieceId, GlassId>>,
+  ): ReadonlyMap<PieceId, GlassId> {
+    if (detection !== this.#token) throw Error('Glass inheritance is not ready. Inspect again.')
+    return resolveGeneration(
+      detection.pieces,
+      detection.lineage,
+      stored,
+      this.#prevOrigins,
+      detection.symLineage,
+    ).effective
   }
 
   setSelectedGlass(id: GlassId | null): void {
@@ -129,7 +136,7 @@ export class AssignmentController {
    * one writes through to the source, which is what makes the colour follow every sector.
    */
   representativeOf(key: PieceId): PieceId {
-    return this.#symLineage[key] ?? key
+    return this.#router.sourceOf(key)
   }
 
   /**
@@ -139,8 +146,14 @@ export class AssignmentController {
    * the source and the paint would appear to do nothing in that sector.
    */
   staleReplicasOf(source: PieceId): PieceId[] {
-    const replicas = this.#replicasBySource[source]
-    if (!replicas) return []
-    return replicas.filter((key) => this.#stored[key] !== undefined)
+    return this.#router.staleReplicasOf(source)
+  }
+
+  routeAssignment(
+    patch: Record<PieceId, GlassId | null>,
+    key: PieceId,
+    glass: GlassId | null,
+  ): void {
+    this.#router.route(patch, key, glass)
   }
 }

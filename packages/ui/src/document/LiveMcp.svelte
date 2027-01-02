@@ -149,6 +149,7 @@
         let summary: string
         let history: 'undo' | 'redo' | undefined
         let colors: Map<string, string> | undefined
+        let affected: Set<string> | undefined
         let result: object | undefined
         let previewOnly = false
         if (['generate_from_image', 'apply_design', 'optimize_design'].includes(request.type)) {
@@ -217,10 +218,14 @@
               doc.numbering.scheme +
               ' scheme. Manual labels are kept.'
           } else {
-            const plan = planEdit(doc, edit, controller.detect)
+            const detect =
+              edit.type === 'unassign_glass' ? controller.liveDetection : controller.detect
+            if (!detect) throw Error('Piece detection unavailable.')
+            const plan = planEdit(doc, edit, detect, controller.resolveAssignments)
             command = plan.command
             summary = plan.summary
             colors = plan.colors
+            affected = plan.affected
           }
         }
         const after = history ? command.apply(doc) : previewCommand(doc, command)
@@ -247,9 +252,11 @@
           (s) => JSON.stringify(original.get(s.id)) !== JSON.stringify(s.geometry),
         )
         const fills =
-          scene && colors
+          scene && (colors || affected)
             ? (view?.pieces ?? controller.detect().pieces).flatMap((piece) => {
-                const color = colors?.get(pieceKey(piece))
+                const color =
+                  colors?.get(pieceKey(piece)) ??
+                  (affected?.has(pieceKey(piece)) ? 'var(--cobalt-100)' : undefined)
                 return color ? [{ d: scene.fillPath(piece), color }] : []
               })
             : []

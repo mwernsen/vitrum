@@ -163,9 +163,7 @@ export class PaintController {
    * key sets, so routing several pieces of one orbit in a single gesture stays consistent.
    */
   #route(patch: Record<PieceId, GlassId | null>, key: PieceId, glass: GlassId | null): void {
-    const source = this.#host.assignments.representativeOf(key)
-    patch[source] = glass
-    for (const stale of this.#host.assignments.staleReplicasOf(source)) patch[stale] = null
+    this.#host.assignments.routeAssignment(patch, key, glass)
   }
 
   /** The smallest piece whose ring (minus holes) contains the point, or null. */

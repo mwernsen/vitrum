@@ -85,8 +85,17 @@ it('advertises live tools without tuple-style items that Codex skips', async () 
     )
     const { tools } = await client.listTools()
     expect(tools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(['draw_lines', 'draw_curve', 'preview_changes', 'apply_design']),
+      expect.arrayContaining([
+        'draw_lines',
+        'draw_curve',
+        'preview_changes',
+        'apply_design',
+        'unassign_glass',
+      ]),
     )
+    const unassign = tools.find((tool) => tool.name === 'unassign_glass')!
+    expect(unassign.annotations?.readOnlyHint).toBe(false)
+    expect(unassign.inputSchema.required).toEqual(expect.arrayContaining(['revision', 'pieceIds']))
     for (const tool of tools) {
       expect(JSON.stringify(tool.inputSchema), tool.name).not.toContain('"items":[')
     }

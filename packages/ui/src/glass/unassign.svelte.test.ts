@@ -1,4 +1,5 @@
 import { pieceKey, type Piece } from '@vitrum/core'
+import { editSchema, planEdit } from '@vitrum/automation'
 import { line, vec2 } from '@vitrum/geometry'
 import { addSegments, setGlassAssignments, weldSegments, type GlassId } from '@vitrum/model'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -35,6 +36,7 @@ function editor() {
   toDispose.push(ctrl)
   const assignments = new AssignmentController()
   let pieces: readonly Piece[] = []
+  let detection: ReturnType<DocumentController['detect']>
   const paint = new PaintController({
     viewport: new ViewportController(),
     assignments,
@@ -49,7 +51,7 @@ function editor() {
 
   /** Re-run what the shell's effects do after every document change: detect, then resolve. */
   const refresh = (): readonly Piece[] => {
-    const detection = ctrl.detect()
+    detection = ctrl.detect()
     pieces = detection.pieces
     assignments.update(detection, pieces, detection.lineage, ctrl.doc.assignments)
     return pieces
@@ -96,13 +98,32 @@ function editor() {
     normalizeForSave,
     paintPiece,
     unassignPiece,
+    planUnassign: (pieceIds: string[]) => {
+      const edit = editSchema.parse({
+        type: 'unassign_glass',
+        revision: '935f8783-7ac1-4bf8-92aa-499cdc126031',
+        pieceIds,
+      })
+      if (edit.type !== 'unassign_glass') throw Error('Missing unassign edit')
+      return planEdit(
+        ctrl.doc,
+        edit,
+        () => detection,
+        (d, stored) => assignments.effectiveAfter(d, stored),
+      )
+    },
     pieces: () => pieces,
   }
 }
 
 /** Draw a closed square in the first quadrant (valid as a symmetry source sector too). */
-function drawSquare(ctrl: DocumentController): void {
-  const corners = [vec2(40, 40), vec2(100, 40), vec2(100, 100), vec2(40, 100)]
+function drawSquare(ctrl: DocumentController, offset = 0): void {
+  const corners = [
+    vec2(40 + offset, 40),
+    vec2(100 + offset, 40),
+    vec2(100 + offset, 100),
+    vec2(40 + offset, 100),
+  ]
   const { segments } = weldSegments(
     corners.map((a, i) => ({
       geometry: line(a, corners[(i + 1) % corners.length]!),
@@ -222,5 +243,61 @@ describe('removing a glass takes effect immediately (F-023 FR-1)', () => {
     e.unassignPiece(e.pieces().find((p) => e.assignments.isReplica(pieceKey(p)))!)
     expect(e.ctrl.doc.assignments).toEqual({})
     expect(e.pieces().every((p) => e.assignments.glassFor(p) === undefined)).toBe(true)
+  })
+
+  it('plans a real replica clear, preserving another orbit and undoing as one step', () => {
+    const e = editor()
+    drawSquare(e.ctrl)
+    drawSquare(e.ctrl, 100)
+    e.symmetry.setMode('radial')
+    e.symmetry.setCount(4)
+    const pieces = e.refresh()
+    const sources = pieces.filter((p) => !e.assignments.isReplica(pieceKey(p)))
+    expect(sources).toHaveLength(2)
+    e.paintPiece(sources[0]!, GLASS)
+    e.paintPiece(sources[1]!, 'glass-ruby' as GlassId)
+    const replica = e
+      .pieces()
+      .find(
+        (p) =>
+          e.assignments.isReplica(pieceKey(p)) &&
+          e.assignments.representativeOf(pieceKey(p)) === pieceKey(sources[0]!),
+      )!
+    expect(replica).toBeDefined()
+    const before = e.ctrl.doc.assignments
+    const plan = e.planUnassign([pieceKey(replica)])
+    expect(plan.affected?.size).toBe(4)
+    e.ctrl.execute(plan.command)
+    e.refresh()
+    expect(e.pieces().filter((p) => e.assignments.glassFor(p) === GLASS)).toHaveLength(0)
+    expect(e.pieces().filter((p) => e.assignments.glassFor(p) === 'glass-ruby')).toHaveLength(4)
+    e.ctrl.undo()
+    e.refresh()
+    expect(e.ctrl.doc.assignments).toEqual(before)
+    expect(e.pieces().filter((p) => e.assignments.glassFor(p) === GLASS)).toHaveLength(4)
+  })
+
+  it('rejects a split fragment with inherited glass without mutation or lost undo', () => {
+    const e = editor()
+    drawSquare(e.ctrl)
+    drawSquare(e.ctrl, 100)
+    const initial = e.refresh()
+    const first = initial.find((p) => p.centroid.x < 100)!
+    const other = initial.find((p) => p.centroid.x > 100)!
+    e.paintPiece(first)
+    e.paintPiece(other, 'glass-ruby' as GlassId)
+    drawDivider(e.ctrl, 70)
+    const split = e.refresh()
+    const child = split.find((p) => p.centroid.x < 100)!
+    expect(e.assignments.glassFor(child)).toBe(GLASS)
+    const before = e.ctrl.doc
+    expect(() => e.planUnassign([pieceKey(child), pieceKey(other)])).toThrow(/inherited/)
+    expect(e.ctrl.doc).toBe(before)
+    expect(e.assignments.glassFor(other)).toBe('glass-ruby')
+    e.ctrl.undo()
+    e.refresh()
+    expect(e.pieces()).toHaveLength(2)
+    expect(e.assignments.glassFor(e.pieces().find((p) => p.centroid.x < 100)!)).toBe(GLASS)
+    expect(e.assignments.glassFor(other)).toBe('glass-ruby')
   })
 })
